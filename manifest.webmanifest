@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Flight Singulator",
+  "short_name": "Singulator",
+  "description": "Fly a plane with your voice. Sing louder to climb, shape vowels to steer, and say pew to fire.",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "categories": ["games", "music", "entertainment"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,1508 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Flight Singulator</title>
+<meta name="description" content="Flight Singulator: fly a plane with your voice. Sing louder to climb, shape vowels to steer, and say pew to fire. Free, in your browser.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta property="og:title" content="Flight Singulator">
+<meta property="og:description" content="Fly a plane with your voice.">
+<meta property="og:image" content="https://singulator.co/icons/og-image.png">
+<meta property="og:url" content="https://singulator.co/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: full-bleed 3D canvas, cockpit HUD pinned to edges, modal cards for menus */
+:root{
+  --ink:#f3efe6; --dim:#aab2c8; --panel:rgba(13,18,36,.82); --line:rgba(243,239,230,.18);
+  --accent:#ffb347; --cool:#6fd3ff; --good:#7ee08a; --bad:#ff6b6b; --gold:#ffd84d;
+  --display:'Chakra Petch',system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1020;color:var(--ink);font-family:var(--mono);font-size:14px;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button,input{touch-action:manipulation}
+#gl{position:fixed;inset:0;display:block;touch-action:none}
+.hud{position:fixed;pointer-events:none;z-index:2}
+#top{top:calc(14px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.stats{display:flex;gap:18px;flex-wrap:wrap}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat b{font-family:var(--display);font-size:26px;line-height:1;font-variant-numeric:tabular-nums}
+.stat span{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+#sTime.low{color:var(--bad)}
+#pauseBtn{pointer-events:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px 12px;font:600 12px var(--mono);letter-spacing:.08em;cursor:pointer}
+#vol{left:max(16px,env(safe-area-inset-left,0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:8px}
+#volTrack{position:relative;width:18px;height:min(220px,34vh);border:1px solid var(--line);border-radius:4px;background:var(--panel);overflow:hidden}
+#volFill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(to top,var(--cool),var(--accent))}
+#volRef{position:absolute;left:-4px;right:-4px;height:2px;background:var(--ink)}
+.vlabel{font-size:10px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase;writing-mode:vertical-rl;transform:rotate(180deg)}
+#vy{font-family:var(--display);font-size:13px}
+#pitch{left:50%;bottom:calc(22px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(560px,calc(100vw - 32px));display:flex;flex-direction:column;gap:6px}
+#pitchTrack{position:relative;height:30px;border:1px solid var(--line);border-radius:4px;background:var(--panel)}
+#dead{position:absolute;top:0;bottom:0;background:rgba(243,239,230,.10)}
+.full{position:absolute;top:0;bottom:0;width:1px;background:var(--accent);opacity:.6}
+.tick{position:absolute;bottom:0;width:1px;height:6px;background:var(--line)}
+#center{position:absolute;top:-4px;bottom:-4px;left:50%;width:2px;background:var(--ink)}
+#pMark{position:absolute;top:3px;bottom:3px;width:10px;margin-left:-5px;border-radius:3px;background:var(--dim);transition:background .15s}
+#pMark.on{background:var(--accent)}
+.prow{display:flex;justify-content:space-between;gap:8px;font-size:10px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
+#note{font-family:var(--display);font-size:13px;color:var(--ink);letter-spacing:.06em;text-transform:none}
+#right{right:max(16px,env(safe-area-inset-right,0px));top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.chip{font-family:var(--display);font-weight:700;font-size:13px;letter-spacing:.18em;padding:7px 11px;border:1px solid currentColor;border-radius:4px;background:var(--panel);opacity:.2;transition:opacity .1s;text-align:center}
+.chip.on{opacity:1}
+#brake{color:var(--cool)} #roll{color:var(--gold)} #fire{color:var(--bad)}
+#sing{left:50%;bottom:96px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-family:var(--display);font-size:15px;white-space:nowrap}
+#sing .lbl{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+#singTarget{color:var(--gold);font-weight:700}
+#singYou.ok{color:var(--good)}
+#target{left:0;top:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:4px}
+#tArrow{width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:16px solid var(--accent)}
+#tBox{width:34px;height:34px;border:2px solid var(--accent);border-radius:50%}
+#tHint{font-size:11px;background:var(--panel);padding:3px 7px;border-radius:4px;white-space:nowrap;color:var(--ink)}
+#toast{left:50%;top:22%;transform:translateX(-50%);font-family:var(--display);font-weight:700;font-size:30px;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.5);opacity:0;transition:opacity .25s;max-width:calc(100vw - 32px)}
+#toast2{left:50%;top:calc(22% + 42px);transform:translateX(-50%);font-family:var(--display);font-weight:700;font-size:20px;text-shadow:0 2px 12px rgba(0,0,0,.5);opacity:0;transition:opacity .25s;white-space:nowrap}
+#kbHelp{left:50%;bottom:92px;transform:translateX(-50%);font-size:11px;color:var(--dim);background:var(--panel);padding:4px 10px;border-radius:4px;white-space:nowrap}
+
+.overlay{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:radial-gradient(ellipse at 50% 40%,rgba(11,16,32,.55),rgba(11,16,32,.9))}
+.card{width:min(680px,100%);max-height:100%;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:28px;backdrop-filter:blur(8px);display:flex;flex-direction:column;gap:18px}
+h1{font-family:var(--display);font-weight:700;font-size:52px;line-height:.95;margin:0;letter-spacing:.02em}
+h1 em{font-style:normal;color:var(--accent)}
+h2{font-family:var(--display);font-weight:700;font-size:26px;margin:0;text-wrap:balance}
+h3{font-family:var(--display);font-weight:700;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0}
+p{margin:0;line-height:1.55;color:var(--dim);max-width:62ch}
+table{border-collapse:collapse;width:100%}
+td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:top;line-height:1.45}
+td:first-child{font-family:var(--display);font-weight:700;color:var(--accent);white-space:nowrap;width:1%;padding-right:16px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mode{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid var(--line);border-radius:8px}
+.mode p{font-size:13px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+button.go{font:700 15px var(--display);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#1a1205;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border-color:var(--line)}
+button.small{font-size:12px;padding:8px 12px}
+button:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+.tip{font-size:12px;color:var(--dim);border-left:2px solid var(--cool);padding-left:10px}
+.warn{border-color:var(--bad)}
+#calStep{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+#calBar{height:10px;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+#calFill{height:100%;width:0;background:var(--accent)}
+#calLive{font-family:var(--display);font-size:22px;min-height:28px}
+#calErr{color:var(--bad);font-size:13px;min-height:1em}
+.set{display:grid;grid-template-columns:170px 1fr 56px;gap:10px;align-items:center}
+.set label{font-size:12px;color:var(--ink)}
+.set output{font-variant-numeric:tabular-nums;color:var(--accent);text-align:right}
+input[type=range]{width:100%;accent-color:var(--accent)}
+input[type=checkbox]{justify-self:start;accent-color:var(--accent);width:18px;height:18px}
+.group{display:flex;flex-direction:column;gap:10px}
+/* hangar */
+.hangHead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.runs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.run{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.run:hover,.run:focus-visible{border-color:var(--accent);outline:none}
+.run b{font-family:var(--display);font-size:17px}
+.run .meta{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--dim)}
+.stars{color:var(--gold);letter-spacing:.1em}
+.stars .off{color:var(--line)}
+.diff{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.free{border-color:var(--accent)}
+/* results */
+.bigStars{font-size:44px;letter-spacing:.1em;line-height:1}
+.resGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.res{display:flex;flex-direction:column;gap:2px;padding:10px;border:1px solid var(--line);border-radius:6px}
+.res b{font-family:var(--display);font-size:24px;font-variant-numeric:tabular-nums}
+.res span{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.newBest{color:var(--gold);font-family:var(--display);font-weight:700;letter-spacing:.1em}
+#volBand{position:absolute;left:0;right:0;background:rgba(243,239,230,.16)}
+.meter{position:relative;height:30px;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--panel)}
+.zone{position:absolute;top:0;bottom:0}
+#zDown{background:rgba(111,211,255,.22)} #zHold{background:rgba(243,239,230,.14)} #zUp{background:rgba(255,179,71,.26)} #zStraight{background:rgba(243,239,230,.14)}
+.mk{position:absolute;top:3px;bottom:3px;width:10px;margin-left:-5px;border-radius:3px;background:var(--ink)}
+.mk.off{background:var(--dim);opacity:.4}
+.mrow{display:flex;justify-content:space-between;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.status{font-family:var(--display);font-size:18px;min-height:24px}
+.testRes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tr{padding:10px;border:1px solid var(--line);border-radius:6px;display:flex;flex-direction:column;gap:2px}
+.tr b{font-family:var(--display);font-size:22px;font-variant-numeric:tabular-nums}
+.tr span{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.tr.good b{color:var(--good)} .tr.bad b{color:var(--bad)}
+.tag{font-size:10px;letter-spacing:.14em;text-transform:uppercase;padding:2px 6px;border-radius:3px;border:1px solid currentColor;align-self:flex-start}
+.tag.rec{color:var(--good)} .tag.hard{color:var(--dim)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:560px){h1{font-size:40px}.modes{grid-template-columns:1fr}.set{grid-template-columns:1fr 56px}.set input[type=range]{grid-column:1/-1}.resGrid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:700px),(max-height:500px){
+  .stats{gap:12px}.stat b{font-size:18px}.stat span{font-size:9px}
+  #pauseBtn{padding:10px 12px;font-size:11px}
+  #volTrack{height:min(160px,30vh)} .vlabel{display:none}
+  .chip{font-size:10px;padding:5px 8px;letter-spacing:.1em}
+  #toast{font-size:22px} #toast2{font-size:15px;top:calc(22% + 30px);white-space:normal;text-align:center;max-width:calc(100vw - 32px)}
+  #sing{bottom:calc(78px + env(safe-area-inset-bottom,0px));font-size:13px;padding:5px 10px}
+  #pitchTrack{height:24px}
+  .card{padding:20px;gap:14px} h2{font-size:22px}
+  button.go{padding:13px 16px}
+}
+@media (max-height:500px){
+  #pitch{bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+  .prow #lblL,.prow #lblR{display:none} .prow{justify-content:center}
+  #sing{bottom:auto;top:calc(58px + env(safe-area-inset-top,0px))}
+  h1{font-size:34px}
+}
+/* touch controls (shown only in touch-test mode on phones/tablets) */
+#touch{position:fixed;left:0;right:0;bottom:0;z-index:3;pointer-events:none;display:flex;justify-content:space-between;align-items:flex-end;padding:0 max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.tc{display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+.trow{display:flex;gap:10px;justify-content:flex-end;align-items:center}
+.tb{width:64px;height:64px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:700 22px var(--display);touch-action:none;-webkit-user-select:none;user-select:none;padding:0}
+.tb.sm{width:52px;height:52px;font-size:10px;letter-spacing:.06em}
+.tb.fire{border-color:var(--bad);color:var(--bad);font-size:13px}
+.tb.down{background:var(--accent);color:#1a1205;border-color:var(--accent)}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="top" class="hud" hidden>
+  <div class="stats">
+    <div class="stat"><b id="sTime">1:30</b><span id="sTimeLbl">Time</span></div>
+    <div class="stat"><b id="sScore">0</b><span>Score</span></div>
+    <div class="stat"><b id="sStreak">0</b><span>Streak</span></div>
+    <div class="stat"><b id="sRings">0/0</b><span>Rings</span></div>
+    <div class="stat"><b id="sAlt">0</b><span>Alt m</span></div>
+  </div>
+  <button id="pauseBtn">PAUSE · P</button>
+</div>
+
+<div id="vol" class="hud" hidden>
+  <div id="vy">0</div>
+  <div id="volTrack"><div id="volBand"></div><div id="volFill"></div><div id="volRef"></div></div>
+  <div class="vlabel">Volume · climb</div>
+</div>
+
+<div id="pitch" class="hud" hidden>
+  <div class="prow"><span id="lblL">◀ Lower · left</span><span id="note">–</span><span id="lblR">Higher · right ▶</span></div>
+  <div id="pitchTrack"><div id="dead"></div><div class="full" id="fullL"></div><div class="full" id="fullR"></div><div id="center"></div><div id="pMark"></div></div>
+</div>
+
+<div id="right" class="hud" hidden>
+  <div class="chip" id="brake">SHHH · BRAKE</div>
+  <div class="chip" id="roll">VIBRATO · ROLL</div>
+  <div class="chip" id="fire">PEW · FIRE</div>
+</div>
+<div id="sing" class="hud" hidden><span class="lbl">♪ Match the tone</span><span id="singYou">–</span></div>
+<div id="target" class="hud" hidden><div id="tArrow"></div><div id="tBox"></div><div id="tHint"></div></div>
+<div id="toast" class="hud"></div>
+<div id="toast2" class="hud"></div>
+<div id="touch" hidden>
+  <div class="tc"><button class="tb" data-key="ArrowUp" aria-label="Climb">▲</button><button class="tb" data-key="ArrowDown" aria-label="Dive">▼</button></div>
+  <div class="tc">
+    <div class="trow"><button class="tb sm" data-act="roll" aria-label="Barrel roll">ROLL</button><button class="tb sm" data-key="ShiftLeft" aria-label="Airbrake">BRAKE</button><button class="tb fire" data-act="fire" aria-label="Fire">FIRE</button></div>
+    <div class="trow"><button class="tb" data-key="ArrowLeft" aria-label="Turn left">◀</button><button class="tb" data-key="ArrowRight" aria-label="Turn right">▶</button></div>
+  </div>
+</div>
+<div id="kbHelp" class="hud" hidden>Keyboard · ↑ climb · ↓ dive · ← → turn · Shift brake · Space fire · R roll</div>
+
+<!-- Intro -->
+<div id="intro" class="overlay">
+  <div class="card">
+    <h1>Flight <em>Singulator</em></h1>
+    <p>Fly a plane with your voice. Volume controls altitude: sing at your normal volume to fly level, louder to climb, and softer to sink. Go silent and you glide down.</p>
+    <table>
+      <tr><td>“Shhhh”</td><td>Airbrake: slow down and hold your altitude.</td></tr>
+      <tr><td>Vibrato</td><td>Wobble your note to do a barrel roll.</td></tr>
+      <tr><td>“Pew!”</td><td>Short, sharp syllables fire at balloons. “Pa,” “ta,” and “pow” work too.</td></tr>
+    </table>
+    <h3>Choose how you steer</h3>
+    <div class="modes">
+      <div class="mode">
+        <span class="tag rec">Recommended</span>
+        <h2>Vowels</h2>
+        <p>“Ooo” banks left, “aah” flies straight, “eee” banks right. Your pitch stays free for singing the melody courses.</p>
+        <button class="go" id="btnVowel">Fly with vowels</button>
+      </div>
+      <div class="mode">
+        <span class="tag hard">Harder</span>
+        <h2>Pitch</h2>
+        <p>Sing above your comfortable note to turn right and below it to turn left, with loudness correction. Melody courses are harder in this mode.</p>
+        <button class="go" id="btnPitch">Fly with pitch</button>
+      </div>
+    </div>
+    <p class="tip">Use a quiet room. The game stays silent except for your shots and crashes.</p>
+    <p class="tip" id="mobileTip" hidden>On a phone, hold it at a steady distance from your mouth, about a forearm’s length. Keep the same distance when you calibrate and when you fly. Sideways gives the widest view.</p>
+    <div class="btns"><button class="go alt small" id="btnKb">Test with keyboard instead</button></div>
+    <p id="micErr" class="tip warn" hidden></p>
+    <p class="tip">Your voice never leaves your device: the game listens in real time and records nothing. <a href="/privacy.html" style="color:var(--cool)">Privacy policy</a></p>
+  </div>
+</div>
+
+<!-- Calibration -->
+<div id="calib" class="overlay" hidden>
+  <div class="card">
+    <div id="calStep"></div>
+    <h2 id="calTitle"></h2>
+    <p id="calText"></p>
+    <div id="calBar"><div id="calFill"></div></div>
+    <div id="calLive"></div>
+    <div id="calErr"></div>
+  </div>
+</div>
+
+<!-- Calibration check -->
+<div id="check" class="overlay" hidden>
+  <div class="card">
+    <h3>Calibration check</h3>
+    <h2>Sing and watch the meters</h2>
+    <p>Sing your normal “aah,” then go softer and louder. Anywhere in the middle band, the plane holds its altitude.</p>
+    <p class="tip warn" id="ckMic" hidden></p>
+    <div class="group">
+      <div class="mrow"><span>▼ Descend</span><span>Hold</span><span>Climb ▲</span></div>
+      <div class="meter"><div class="zone" id="zDown"></div><div class="zone" id="zHold"></div><div class="zone" id="zUp"></div><div class="mk" id="ckVolMk"></div></div>
+      <div class="status" id="ckVolTxt">…</div>
+    </div>
+    <div class="group" id="ckVowelGrp">
+      <div class="mrow"><span>◀ ooo · left</span><span>aah · straight</span><span>eee · right ▶</span></div>
+      <div class="meter"><div class="zone" id="zStraight"></div><div class="mk" id="ckVowMk"></div></div>
+      <div class="status" id="ckVowTxt">…</div>
+      <div class="btns"><button class="go small" id="ckTest">Run vowel test</button></div>
+      <div class="status" id="ckTestTxt"></div>
+      <div class="testRes" id="ckRes"></div>
+    </div>
+    <div class="group">
+      <div class="status" id="ckPew">Say “pew!” to test the trigger</div>
+    </div>
+    <div class="group"><h3>Re-record one step</h3><div class="btns" id="ckRedo"></div></div>
+    <div class="btns"><button class="go" id="ckFly">Looks good, fly</button></div>
+  </div>
+</div>
+
+<!-- Hangar -->
+<div id="menu" class="overlay" hidden>
+  <div class="card">
+    <div class="hangHead">
+      <div><h3>Hangar</h3><h2 id="menuSteer">Vowel steering</h2></div>
+      <div class="btns"><button class="go alt small" id="mSwitch">Switch steering</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button></div>
+    </div>
+    <h3>Free flight</h3>
+    <div class="runs" id="freeList"></div>
+    <h3>Melody courses</h3>
+    <p style="font-size:12px">Each ring is a note of the song. Hum the ring’s note as you fly through for an in-tune bonus. The arrows tell you whether to go higher or lower, and you can switch on guide tones in the pause menu to hear each note. Any octave counts.</p>
+    <div class="runs" id="songList"></div>
+  </div>
+</div>
+
+<!-- Results -->
+<div id="results" class="overlay" hidden>
+  <div class="card">
+    <h3 id="resKind">Course complete</h3>
+    <h2 id="resTitle"></h2>
+    <div class="bigStars stars" id="resStars"></div>
+    <div class="newBest" id="resBest" hidden>NEW BEST</div>
+    <div class="resGrid" id="resGrid"></div>
+    <div class="btns"><button class="go" id="rRetry">Fly again</button><button class="go alt" id="rMenu">Hangar</button></div>
+  </div>
+</div>
+
+<!-- Pause / settings -->
+<div id="pause" class="overlay" hidden>
+  <div class="card">
+    <h2>Paused</h2>
+    <p class="tip" id="calInfo"></p>
+    <div class="group">
+      <div class="set"><label for="setClimb">Volume sensitivity</label><input id="setClimb" type="range" min="0.5" max="2" step="0.05" value="1"><output id="oClimb">1</output></div>
+      <div class="set"><label for="setAutoLv">Auto-level</label><input id="setAutoLv" type="checkbox" checked><output id="oLv"></output></div>
+      <div class="set"><label for="setInv">Swap left and right</label><input id="setInv" type="checkbox"><output></output></div>
+      <div class="set"><label for="setSound">Sound · M</label><input id="setSound" type="checkbox" checked><output></output></div>
+      <div class="set"><label for="setGuide">Guide tones (courses)</label><input id="setGuide" type="checkbox"><output></output></div>
+      <div class="set"><label for="setLearn">Keep learning my voice</label><input id="setLearn" type="checkbox" checked><output></output></div>
+      <div class="set"><label for="setTricks">Voice tricks</label><input id="setTricks" type="checkbox" checked><output></output></div>
+    </div>
+    <div class="group" id="vowelSets">
+      <h3>Vowel steering</h3>
+      <div class="set"><label for="setVDead">Straight-ahead zone</label><input id="setVDead" type="range" min="0" max="0.4" step="0.02" value="0.12"><output id="oVDead">0.12</output></div>
+    </div>
+    <div class="group" id="pitchSets">
+      <h3>Pitch steering</h3>
+      <div class="set"><label for="setComp">Loudness correction</label><input id="setComp" type="checkbox" checked><output id="oComp"></output></div>
+      <div class="set"><label for="setAutoC">Auto-center</label><input id="setAutoC" type="checkbox" checked><output id="oBias"></output></div>
+      <div class="set"><label for="setTrim">Trim (+ leans right)</label><input id="setTrim" type="range" min="-5" max="5" step="0.5" value="0"><output id="oTrim">0</output></div>
+      <div class="set"><label for="setRange">Semitones for a full turn</label><input id="setRange" type="range" min="2" max="10" step="0.5" value="5"><output id="oRange">5</output></div>
+      <div class="set"><label for="setDead">Dead zone (semitones)</label><input id="setDead" type="range" min="0.2" max="2" step="0.1" value="0.7"><output id="oDead">0.7</output></div>
+    </div>
+    <div class="btns">
+      <button class="go" id="btnResume">Resume</button>
+      <button class="go alt" id="btnRestart">Restart run</button>
+      <button class="go alt" id="btnQuit">Quit to hangar</button>
+    </div>
+  </div>
+</div>
+
+<script src="/vendor/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+const NOTES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const noteName = f => { const m = Math.round(69 + 12 * Math.log2(f / 440)); return NOTES[(m % 12 + 12) % 12] + (Math.floor(m / 12) - 1); };
+const VOWELS = ['ooo', 'aah', 'eee'];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('voxwing.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('voxwing.' + k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------------- settings & state ---------------- */
+const S = {
+  mode: null, steer: 'vowel', cal: { vowel: false, pitch: false },
+  center: 220, refDb: -30, floorDb: -70, slope: 0, comp: true,
+  T: {}, refV: {}, tau: 1, vDead: 0.12,
+  turnRange: 5, dead: 0.7, climb: 3.6, invert: false, tricks: true,
+  trim: 0, autoC: true, bias: 0, pitchCalVer: 0, low: 0, high: 0,
+  soft: -8, loud: 8, volSens: 1, autoLv: true, lvAdj: 0, varV: {}, pvar: null, outlier: 8, vowelCalVer: 0,
+  loudV: {}, pewJump: 10, pewMin: 14, pewDur: 450, learn: true
+};
+const PROFILE_KEYS = ['steer', 'cal', 'center', 'refDb', 'floorDb', 'slope', 'T', 'refV', 'tau', 'turnRange', 'trim', 'pitchCalVer', 'low', 'high', 'soft', 'loud', 'varV', 'outlier', 'vowelCalVer', 'volSens', 'loudV', 'pewJump', 'pewMin', 'pewDur', 'learn'];
+Object.assign(S, store.get('profile', {}));
+if (S.cal.pitch && S.pitchCalVer !== 2) S.cal.pitch = false; // older single-note pitch calibration: redo it
+if (S.cal.vowel && S.vowelCalVer !== 3) S.cal.vowel = false; // older vowel calibration lacks loud ooo/eee + pew takes: redo it
+S.steer = S.steer || 'vowel';
+const saveProfile = () => store.set('profile', Object.fromEntries(PROFILE_KEYS.map(k => [k, S[k]])));
+let phase = 'intro'; // intro | calib | menu | fly | pause | results
+
+/* ---------------- songs (public domain) ---------------- */
+// [semitones above tonic, beats]
+const SONGS = [
+  { id: 'mary', name: 'Mary Had a Little Lamb', diff: 1, weave: 0.16, notes: [[4,1],[2,1],[0,1],[2,1],[4,1],[4,1],[4,2],[2,1],[2,1],[2,2],[4,1],[7,1],[7,2]] },
+  { id: 'twinkle', name: 'Twinkle Twinkle', diff: 1, weave: 0.2, notes: [[0,1],[0,1],[7,1],[7,1],[9,1],[9,1],[7,2],[5,1],[5,1],[4,1],[4,1],[2,1],[2,1],[0,2]] },
+  { id: 'jacques', name: 'Frère Jacques', diff: 2, weave: 0.3, notes: [[0,1],[2,1],[4,1],[0,1],[0,1],[2,1],[4,1],[0,2],[4,1],[5,1],[7,2],[4,1],[5,1],[7,2]] },
+  { id: 'ode', name: 'Ode to Joy', diff: 2, weave: 0.34, notes: [[4,1],[4,1],[5,1],[7,1],[7,1],[5,1],[4,1],[2,1],[0,1],[0,1],[2,1],[4,1],[4,1.5],[2,0.5],[2,2]] },
+  { id: 'saints', name: 'When the Saints', diff: 3, weave: 0.44, notes: [[0,1],[4,1],[5,1],[7,3],[0,1],[4,1],[5,1],[7,3],[0,1],[4,1],[5,1],[7,1],[4,1],[0,1],[4,1],[2,3]] }
+];
+const FREE_SECONDS = 90;
+
+/* ---------------- audio analysis ---------------- */
+let actx, analyser, tbuf, fbuf, sr;
+const A = { db: -100, dbS: -100, voiced: false, freq: 0, semisS: 0, lastVoiced: -1e9, lastShh: -1e9, hist: [], flat: 0,
+            env: null, envS: null, w: { ooo: 0, aah: 1, eee: 0 }, vturnS: 0,
+            recent: [], vib: [], vibHits: 0, lastLoud: -1e9, burst: null, dbHist: [] };
+
+async function initMic() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  await actx.resume();
+  sr = actx.sampleRate;
+  const src = actx.createMediaStreamSource(stream);
+  const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 55;
+  analyser = actx.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0;
+  src.connect(hp); hp.connect(analyser);
+  tbuf = new Float32Array(analyser.fftSize);
+  fbuf = new Float32Array(analyser.frequencyBinCount);
+}
+
+// YIN pitch detection (verified offline: exact 82–880 Hz, rejects noise)
+function yin(buf, sr, thresh) {
+  const tauMin = Math.floor(sr / 1100), tauMax = Math.floor(sr / 65);
+  const W = buf.length - tauMax;
+  const d = new Float32Array(tauMax + 1);
+  for (let tau = 1; tau <= tauMax; tau++) {
+    let s = 0;
+    for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; s += x * x; }
+    d[tau] = s;
+  }
+  let run = 0; const c = new Float32Array(tauMax + 1); c[0] = 1;
+  for (let tau = 1; tau <= tauMax; tau++) { run += d[tau]; c[tau] = run ? d[tau] * tau / run : 1; }
+  let tau = -1;
+  for (let t = tauMin; t <= tauMax; t++) {
+    if (c[t] < thresh) { while (t + 1 <= tauMax && c[t + 1] < c[t]) t++; tau = t; break; }
+  }
+  if (tau < 0) return null;
+  let better = tau;
+  if (tau > 1 && tau < tauMax) {
+    const a = c[tau - 1], b = c[tau], g = c[tau + 1], den = a - 2 * b + g;
+    if (den) better = tau + 0.5 * (a - g) / den;
+  }
+  return { freq: sr / better, clarity: 1 - c[tau] };
+}
+
+// Vowel colour: spectral envelope traced across the voice's harmonics (pitch-independent), mean removed (volume-independent).
+const ENV_PTS = Array.from({ length: 12 }, (_, i) => 250 * Math.pow(4000 / 250, i / 11));
+function envelope(f0) {
+  const binHz = sr / analyser.fftSize, n = fbuf.length, hs = [], hv = [];
+  for (let h = 1; h * f0 < 4500; h++) {
+    const c = h * f0 / binHz, half = 0.3 * f0 / binHz;
+    const lo = Math.max(0, Math.floor(c - half)), hi = Math.min(n - 1, Math.ceil(c + half));
+    let m = -Infinity; for (let i = lo; i <= hi; i++) if (fbuf[i] > m) m = fbuf[i];
+    hs.push(h * f0); hv.push(isFinite(m) ? m / 10 : -20);
+  }
+  const out = ENV_PTS.map(p => {
+    if (p <= hs[0]) return hv[0];
+    if (p >= hs[hs.length - 1]) return hv[hv.length - 1];
+    let k = 1; while (hs[k] < p) k++;
+    const t = (p - hs[k - 1]) / (hs[k] - hs[k - 1]);
+    return hv[k - 1] + t * (hv[k] - hv[k - 1]);
+  });
+  const mean = out.reduce((a, b) => a + b, 0) / out.length;
+  return out.map(v => v - mean);
+}
+const dist2 = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; } return s; };
+// Variance-weighted distance: each envelope point counts in proportion to how steady it is across your
+// calibration takes, so the points that really tell your vowels apart dominate. ~1 per point = typical in-class.
+function vdist(env, T) { let s = 0; for (let i = 0; i < env.length; i++) { const d = env[i] - T[i]; s += d * d / S.pvar[i]; } return s / env.length; }
+function computePvar() {
+  const vs = VOWELS.map(v => S.varV[v]).filter(Boolean);
+  if (!vs.length) { S.pvar = null; return; }
+  S.pvar = vs[0].map((_, i) => vs.reduce((a, v) => a + v[i], 0) / vs.length + 0.03);
+}
+function vowelWeights(env) {
+  const d = VOWELS.map(v => vdist(env, S.T[v])), dm = Math.min(...d);
+  if (dm > S.outlier) return null; // not one of your three vowels (a consonant, "mmm", noise): ignore it
+  const e = d.map(x => Math.exp(-(x - dm) / S.tau)), s = e.reduce((a, b) => a + b, 0);
+  return { ooo: e[0] / s, aah: e[1] / s, eee: e[2] / s };
+}
+computePvar();
+
+// Vibrato: detrended pitch over the last 0.7 s oscillates 3.5–9 times a second with 0.4–4 semitones peak to peak
+function vibratoNow() {
+  const v = A.vib; if (v.length < 10) return false;
+  const span = (v[v.length - 1].t - v[0].t) / 1000; if (span < 0.45) return false;
+  let mt = 0, ms = 0; for (const p of v) { mt += p.t; ms += p.s; } mt /= v.length; ms /= v.length;
+  let num = 0, den = 0; for (const p of v) { num += (p.t - mt) * (p.s - ms); den += (p.t - mt) ** 2; }
+  const k = den ? num / den : 0;
+  let cross = 0, prev = 0, mx = -1e9, mn = 1e9;
+  for (const p of v) {
+    const r = p.s - ms - k * (p.t - mt); mx = Math.max(mx, r); mn = Math.min(mn, r);
+    const sg = r > 0.06 ? 1 : r < -0.06 ? -1 : 0;
+    if (sg && prev && sg !== prev) cross++; if (sg) prev = sg;
+  }
+  const rate = cross / 2 / span, p2p = mx - mn;
+  return rate >= 3.5 && rate <= 9 && p2p >= 0.4 && p2p <= 4;
+}
+
+const EV = { roll: false, fire: false }; // one-frame events from the voice
+function analyze(now) {
+  if (!analyser) return;
+  analyser.getFloatTimeDomainData(tbuf);
+  analyser.getFloatFrequencyData(fbuf);
+  let ss = 0; for (let i = 0; i < tbuf.length; i++) ss += tbuf[i] * tbuf[i];
+  A.db = 20 * Math.log10(Math.sqrt(ss / tbuf.length) + 1e-9);
+  A.dbS += (A.db - A.dbS) * 0.25;
+
+  const loudEnough = A.db > S.floorDb + 8;
+  const p = loudEnough ? yin(tbuf, sr, 0.15) : null;
+  const wasGap = now - A.lastVoiced > 300;
+  A.voiced = !!(p && p.clarity > 0.8 && p.freq > 65 && p.freq < 1100);
+  if (A.voiced) {
+    A.freq = p.freq;
+    const raw1 = 12 * Math.log2(p.freq / S.center);
+    A.hist.push(p.freq); if (A.hist.length > 5) A.hist.shift();
+    const raw = 12 * Math.log2(median(A.hist) / S.center);
+    A.semisS += (raw - A.semisS) * 0.35;
+    A.env = envelope(p.freq);
+    A.envS = (!A.envS || wasGap) ? A.env.slice() : A.envS.map((v, i) => v + (A.env[i] - v) * 0.4);
+    A.cls = null; A.clsAt = now;
+    if (S.T.aah && S.T.ooo && S.T.eee && S.pvar) {
+      const w = vowelWeights(A.envS);
+      if (w) {
+        A.w = w; A.cls = VOWELS.reduce((a, b) => w[a] > w[b] ? a : b);
+        if (S.learn && phase === 'fly' && w[A.cls] > 0.92) { const T = S.T[A.cls]; for (let i = 0; i < T.length; i++) T[i] += (A.envS[i] - T[i]) * 0.0008; }
+        A.vturnS += ((w.eee - w.ooo) - A.vturnS) * 0.3;
+      } else A.outAt = now; // hold the current turn
+    }
+    if (wasGap) A.vib.length = 0;
+    A.vib.push({ t: now, s: raw1 }); while (A.vib.length && now - A.vib[0].t > 700) A.vib.shift();
+    A.recent.push({ t: now, s: raw1 }); while (A.recent.length && now - A.recent[0].t > 600) A.recent.shift();
+    A.lastVoiced = now;
+  } else if (now - A.lastVoiced > 150) {
+    A.semisS *= 0.85; A.vturnS *= 0.85;
+    if (now - A.lastVoiced > 300) { A.hist.length = 0; A.vib.length = 0; }
+  }
+  if (now - A.lastVoiced > 600) A.recent.length = 0;
+
+  // spectral flatness 1–8 kHz: a "shhh" is broadband noise
+  const binHz = sr / analyser.fftSize, lo = Math.floor(1000 / binHz), hi = Math.min(fbuf.length - 1, Math.floor(8000 / binHz));
+  let lnSum = 0, sum = 0, n = 0;
+  for (let i = lo; i <= hi; i++) { const pw = Math.pow(10, fbuf[i] / 10) + 1e-20; lnSum += Math.log(pw); sum += pw; n++; }
+  A.flat = Math.exp(lnSum / n) / (sum / n);
+  if (!A.voiced && A.db > S.floorDb + 10 && A.flat > 0.18) A.lastShh = now;
+
+  // tricks
+  EV.roll = EV.fire = false;
+  if (!S.tricks) return;
+  if (A.voiced && vibratoNow()) A.vibHits++; else A.vibHits = 0;
+  if (A.vibHits >= 3) { EV.roll = true; A.vibHits = 0; A.vib.length = 0; }
+  // "pew": a sharp attack (≥10 dB jump within ~100 ms, from silence or on top of a hum) that then
+  // decays ≥7 dB from its peak within 450 ms. Fires the moment the decay starts — no waiting for
+  // silence. A held note or a slow crescendo never decays like that, so singing louder can't fire.
+  A.dbHist.push({ t: now, db: A.db }); while (A.dbHist.length && now - A.dbHist[0].t > 110) A.dbHist.shift();
+  const base = Math.min(...A.dbHist.map(h => h.db));
+  if (!A.burst) {
+    if (A.db - base >= S.pewJump && A.db > S.floorDb + S.pewMin && now > SFX.gateUntil) A.burst = { t0: now, peak: A.db };
+  } else {
+    A.burst.peak = Math.max(A.burst.peak, A.db);
+    if (A.db < A.burst.peak - 7) { if (now - A.burst.t0 < S.pewDur) EV.fire = true; A.burst = null; }
+    else if (now - A.burst.t0 > S.pewDur) A.burst = null;
+  }
+}
+
+/* ---------------- sound ---------------- */
+const SFX = { ctx: null, on: store.get('sound', true), guide: store.get('guide2', false), engine: false, gateUntil: 0 };
+function sfxInit() {
+  if (SFX.ctx) return;
+  try {
+    const c = SFX.ctx = new (window.AudioContext || window.webkitAudioContext)(); c.resume();
+    SFX.master = c.createGain(); SFX.master.gain.value = SFX.on ? 0.8 : 0; SFX.master.connect(c.destination);
+    const len = c.sampleRate * 2;
+    const white = c.createBuffer(1, len, c.sampleRate), brown = c.createBuffer(1, len, c.sampleRate);
+    const wd = white.getChannelData(0), bd = brown.getChannelData(0); let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; wd[i] = w; last = (last + 0.02 * w) / 1.02; bd[i] = last * 3.5; }
+    SFX.white = white;
+  } catch (e) { SFX.ctx = null; }
+}
+function gate(ms) { SFX.gateUntil = Math.max(SFX.gateUntil, performance.now() + ms); }
+function tone({ f, f2, type = 'sine', t = 0.4, g = 0.2, delay = 0 }) {
+  if (!SFX.ctx || !SFX.on) return;
+  const c = SFX.ctx, at = c.currentTime + delay, o = c.createOscillator(), gn = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + t);
+  gn.gain.setValueAtTime(0.0001, at); gn.gain.exponentialRampToValueAtTime(g, at + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, at + t);
+  o.connect(gn); gn.connect(SFX.master); o.start(at); o.stop(at + t + 0.05);
+  gate((t + delay) * 1000 + 150);
+}
+function noise({ t = 0.3, g = 0.3, type = 'lowpass', f = 800, f2, q = 0.7 }) {
+  if (!SFX.ctx || !SFX.on) return;
+  const c = SFX.ctx, at = c.currentTime, s = c.createBufferSource(), fl = c.createBiquadFilter(), gn = c.createGain();
+  s.buffer = SFX.white; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, at); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, at + t);
+  gn.gain.setValueAtTime(g, at); gn.gain.exponentialRampToValueAtTime(0.0001, at + t);
+  s.connect(fl); fl.connect(gn); gn.connect(SFX.master); s.start(at); s.stop(at + t + 0.05);
+  gate(t * 1000 + 150);
+}
+const SILENT = () => {};
+const sfx0 = {
+  ring: f => { f = f || 880; tone({ f, t: 0.5, g: 0.16, type: 'triangle' }); tone({ f: f * 1.5, t: 0.45, g: 0.09, delay: 0.07, type: 'triangle' }); },
+  tune: f => { tone({ f: f * 2, t: 0.7, g: 0.1 }); tone({ f: f * 3, t: 0.6, g: 0.07, delay: 0.1 }); tone({ f: f * 4, t: 0.5, g: 0.05, delay: 0.2 }); },
+  miss: () => tone({ f: 200, f2: 90, t: 0.35, g: 0.14, type: 'triangle' }),
+  pew: () => tone({ f: 1500, f2: 260, t: 0.18, g: 0.08, type: 'square' }),
+  pop: () => { noise({ t: 0.2, g: 0.5, type: 'highpass', f: 1400 }); tone({ f: 500, f2: 1100, t: 0.12, g: 0.1 }); },
+  roll: () => { tone({ f: 300, f2: 900, t: 0.45, g: 0.07, type: 'triangle' }); tone({ f: 900, f2: 350, t: 0.45, g: 0.06, type: 'triangle', delay: 0.42 }); },
+  splash: () => noise({ t: 1.1, g: 0.6, type: 'lowpass', f: 2600, f2: 180 }),
+  finish: () => [0, 4, 7, 12].forEach((s, i) => tone({ f: 523 * 2 ** (s / 12), t: 0.6, g: 0.12, delay: i * 0.12, type: 'triangle' })),
+  guide: f => { if (SFX.guide) tone({ f, t: 0.8, g: 0.06 }); },
+  beep: () => tone({ f: 660, t: 0.12, g: 0.08, type: 'square' })
+};
+// Sound design: silence except your shots and crashes (guide tones only if switched on)
+const sfx = { ring: SILENT, tune: SILENT, miss: SILENT, pop: SILENT, roll: SILENT, finish: SILENT, beep: SILENT,
+  pew: sfx0.pew, splash: sfx0.splash, guide: sfx0.guide };
+function sfxUpdate() {
+  return; // no engine sound by design
+  const t = SFX.ctx.currentTime;
+  SFX.bus.gain.setTargetAtTime(phase === 'fly' ? 1 : 0, t, 0.3);
+  const f = 52 + P.speed * 0.45 + Math.max(0, P.vy) * 0.9;
+  SFX.osc.frequency.setTargetAtTime(f, t, 0.25); SFX.osc2.frequency.setTargetAtTime(f / 2 + 0.7, t, 0.25);
+  SFX.thrum.frequency.setTargetAtTime(10 + P.speed * 0.3, t, 0.25);
+  SFX.engLP.frequency.setTargetAtTime(260 + P.speed * 3 + Math.max(0, P.vy) * 6, t, 0.25);
+}
+function setSound(on) { SFX.on = on; store.set('sound', on); $('setSound').checked = on; if (SFX.master) SFX.master.gain.setTargetAtTime(on ? 0.8 : 0, SFX.ctx.currentTime, 0.05); }
+
+/* ---------------- three.js world ---------------- */
+const IS_TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+const IS_MOBILE = IS_TOUCH && Math.min(screen.width, screen.height) < 820;
+const MAX_PR = Math.min(IS_MOBILE ? 1.5 : 2, window.devicePixelRatio || 1);
+let pixelRatio = MAX_PR;
+const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !(IS_MOBILE && (window.devicePixelRatio || 1) >= 2), powerPreference: 'high-performance' });
+renderer.setPixelRatio(pixelRatio);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 5000);
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+{
+  const c = document.createElement('canvas'); c.width = 4; c.height = 256;
+  const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#16224a'); gr.addColorStop(0.45, '#5b4b8a'); gr.addColorStop(0.75, '#d9817a'); gr.addColorStop(1, '#ffc58a');
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  scene.background = new THREE.CanvasTexture(c);
+}
+scene.fog = new THREE.Fog(0xe7a07e, 300, 1900);
+scene.add(new THREE.HemisphereLight(0xffd9b0, 0x1d2c50, 0.95));
+const sun = new THREE.DirectionalLight(0xffd2a0, 0.9); sun.position.set(-1, 0.7, -0.5); scene.add(sun);
+
+const TILE = 50;
+const waterTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#2a4877'; g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = 'rgba(255,200,160,.18)'; g.lineWidth = 2;
+  for (let i = 0; i < 7; i++) { const x = Math.random() * 128, y = Math.random() * 128; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 18, y); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6000 / TILE, 6000 / TILE); return t;
+})();
+const water = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshLambertMaterial({ map: waterTex }));
+water.rotation.x = -Math.PI / 2; scene.add(water);
+
+const WRAP_I = 2000, WRAP_C = 1400;
+const islands = [], clouds = [];
+const islandMat = new THREE.MeshPhongMaterial({ color: 0x5d8a5a, shininess: 0, flatShading: true });
+const sandMat = new THREE.MeshPhongMaterial({ color: 0xe0c48e, shininess: 0, flatShading: true });
+for (let i = 0; i < (IS_MOBILE ? 40 : 70); i++) {
+  const r = 20 + Math.random() * 45, h = 15 + Math.random() * 60, g = new THREE.Group();
+  const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), islandMat); hill.position.y = h / 2 - 2;
+  const sand = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.25, r * 1.35, 2, 6), sandMat);
+  g.add(sand, hill); g.position.set((Math.random() * 2 - 1) * WRAP_I, 0, (Math.random() * 2 - 1) * WRAP_I); g.rotation.y = Math.random() * 6;
+  scene.add(g); islands.push(g);
+}
+const cloudMat = new THREE.MeshPhongMaterial({ color: 0xfff1e6, transparent: true, opacity: 0.85, shininess: 0, flatShading: true });
+for (let i = 0; i < (IS_MOBILE ? 24 : 45); i++) {
+  const g = new THREE.Group();
+  for (let k = 0; k < 4; k++) { const s = new THREE.Mesh(new THREE.IcosahedronGeometry(8 + Math.random() * 10, 0), cloudMat); s.position.set(k * 10 - 15, Math.random() * 4, Math.random() * 8); s.scale.y = 0.6; g.add(s); }
+  g.position.set((Math.random() * 2 - 1) * WRAP_C, 90 + Math.random() * 160, (Math.random() * 2 - 1) * WRAP_C);
+  scene.add(g); clouds.push(g);
+}
+function wrap(list, R, pos) {
+  for (const o of list) {
+    if (o.position.x - pos.x > R) o.position.x -= 2 * R; else if (pos.x - o.position.x > R) o.position.x += 2 * R;
+    if (o.position.z - pos.z > R) o.position.z -= 2 * R; else if (pos.z - o.position.z > R) o.position.z += 2 * R;
+  }
+}
+
+const plane = new THREE.Group();
+{
+  const body = new THREE.MeshPhongMaterial({ color: 0xf3efe6, shininess: 0, flatShading: true });
+  const trim = new THREE.MeshPhongMaterial({ color: 0xffb347, shininess: 0, flatShading: true });
+  const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.45, 7, 10), body); fus.rotation.x = Math.PI / 2;
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), trim); nose.position.z = -3.5;
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(11, 0.22, 1.9), body); wing.position.set(0, -0.1, -0.6);
+  const tipL = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.24, 1.9), trim); tipL.position.set(-5.2, -0.1, -0.6);
+  const tipR = tipL.clone(); tipR.position.x = 5.2;
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.18, 1.1), body); tail.position.set(0, 0.1, 3.1);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.7, 1.3), trim); fin.position.set(0, 0.95, 3.1);
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshLambertMaterial({ color: 0x23335e })); canopy.scale.set(1, 0.8, 1.8); canopy.position.set(0, 0.6, -1.2);
+  plane.add(fus, nose, wing, tipL, tipR, tail, fin, canopy);
+  const prop = new THREE.Mesh(new THREE.BoxGeometry(3, 0.2, 0.08), new THREE.MeshLambertMaterial({ color: 0x333333 })); prop.position.z = -4.3; prop.name = 'prop';
+  plane.add(prop);
+}
+plane.rotation.order = 'YXZ';
+scene.add(plane);
+const shadow = new THREE.Mesh(new THREE.CircleGeometry(4, 20), new THREE.MeshBasicMaterial({ color: 0x0a1428, transparent: true, opacity: 0.3, depthWrite: false }));
+shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
+
+/* ---------------- particles ---------------- */
+let bursts = [];
+// round, soft spark sprite: points otherwise render as hard squares
+const SPARK = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+function burst(pos, color, n = 40, speed = 18) {
+  const geo = new THREE.BufferGeometry(), arr = new Float32Array(n * 3), vel = [];
+  for (let i = 0; i < n; i++) {
+    arr.set([pos.x, pos.y, pos.z], i * 3);
+    const v = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.6));
+    vel.push(v);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color, size: 7 * renderer.getPixelRatio(), sizeAttenuation: false, map: SPARK, transparent: true, opacity: 1, fog: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scene.add(pts); bursts.push({ pts, vel, t: 0 });
+}
+function updateBursts(dt) {
+  bursts = bursts.filter(b => {
+    b.t += dt; const a = b.pts.geometry.attributes.position;
+    for (let i = 0; i < b.vel.length; i++) { a.array[i * 3] += b.vel[i].x * dt; a.array[i * 3 + 1] += b.vel[i].y * dt; a.array[i * 3 + 2] += b.vel[i].z * dt; }
+    a.needsUpdate = true; b.pts.material.opacity = Math.max(0, 1 - b.t / 0.9);
+    if (b.t > 0.9) { scene.remove(b.pts); b.pts.geometry.dispose(); return false; } return true;
+  });
+}
+
+/* ---------------- flight model ---------------- */
+const P = { pos: new THREE.Vector3(0, 60, 0), yaw: 0, vy: 0, turn: 0, speed: 38, rollT: -1, rollDir: 1, lastRoll: -1e9, lastFire: -1e9 };
+const fwdOf = yaw => new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+const rightOf = yaw => new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+const keys = {};
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+  if (e.code === 'KeyM') setSound(!SFX.on);
+  if (phase === 'fly' && S.mode === 'kb') { if (e.code === 'Space') { e.preventDefault(); fire(performance.now()); } if (e.code === 'KeyR') startRoll(performance.now()); }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+const C = { vyTarget: 0, turnInput: 0, brake: false, pitchActive: false, semis: 0 };
+// Altitude: a hold band around your level-flight volume, then climb/descent scaled to YOUR soft-to-loud range
+function holdBand() { return clamp((S.loud - S.soft) * 0.15, 2, 4); }
+function loudOff() {
+  if (S.steer !== 'vowel' || !S.loudV.aah) return S.loud;
+  return VOWELS.reduce((s, v) => s + A.w[v] * (S.loudV[v] ?? S.loud), 0);
+}
+function volToVy(x) {
+  const b = holdBand();
+  // climbing is the effortful direction, so it starts sooner and tops out well before your loudest take
+  const bu = b * 0.6, full = Math.max(bu + 1, 0.55 * loudOff());
+  if (x > bu) return 18 * Math.pow(clamp((x - bu) / (full - bu), 0, 1), 0.7);
+  if (x < -b) return -12 * clamp((-x - b) / Math.max(1, -S.soft - b), 0, 1);
+  return 0;
+}
+function blendRef() { return VOWELS.reduce((s, v) => s + A.w[v] * (S.refV[v] ?? S.refDb), 0); }
+function controls(now, dt) {
+  C.dt = dt;
+  if (S.mode === 'mic') {
+    C.brake = now - A.lastShh < 160;
+    C.pitchActive = now - A.lastVoiced < 250;
+    let ref = S.refDb;
+    if (S.steer === 'vowel') {
+      ref = blendRef();
+      const t = S.invert ? -A.vturnS : A.vturnS;
+      const e = Math.max(0, Math.abs(t) - S.vDead) / (1 - S.vDead);
+      C.turnInput = C.pitchActive ? clamp(Math.sign(t) * Math.pow(e, 1.3), -1, 1) : 0; // gentle near straight, full at the ends
+    } else {
+      const raw = A.semisS - (S.comp ? S.slope * (A.dbS - S.refDb) : 0);
+      // auto-center: straight ahead slowly follows where you actually sing (20 s time constant),
+      // so a steady lean can't build up; quick turns are far too short to be absorbed
+      if (S.autoC && C.pitchActive) S.bias = clamp(S.bias + (raw - S.bias) * Math.min(1, C.dt / 20), -4, 4);
+      C.semis = raw - (S.autoC ? S.bias : 0) + S.trim;
+      const s = S.invert ? -C.semis : C.semis;
+      const eff = Math.sign(s) * Math.max(0, Math.abs(s) - S.dead);
+      C.turnInput = C.pitchActive ? clamp(eff / Math.max(0.5, S.turnRange - S.dead), -1, 1) : 0;
+    }
+    const sounding = A.dbS > S.floorDb + 6;
+    const refEff = ref + S.lvAdj;
+    C.volX = (A.dbS - refEff) * S.volSens;
+    // auto-level: ONLY while you're inside the hold band (trying to fly level) does the level reference
+    // slowly follow your volume (mic distance, tiring voice). Climbing or diving never moves it.
+    if (S.autoLv && sounding && !C.brake && C.volX > -holdBand() && C.volX < holdBand() * 0.6)
+      S.lvAdj = clamp(S.lvAdj + (A.dbS - refEff) * Math.min(1, dt / 25), -5, 5);
+    C.vyTarget = C.brake ? 0 : sounding ? volToVy(C.volX) : -6;
+    if (EV.roll) startRoll(now);
+    if (EV.fire) fire(now);
+  } else {
+    C.brake = keys.ShiftLeft || keys.ShiftRight;
+    C.vyTarget = keys.ArrowUp || keys.KeyW ? 14 : keys.ArrowDown || keys.KeyS ? -12 : 0;
+    C.turnInput = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+    if (S.invert) C.turnInput = -C.turnInput;
+    C.pitchActive = C.turnInput !== 0;
+  }
+}
+function startRoll(now) {
+  if (P.rollT >= 0 || now - P.lastRoll < 1500) return;
+  P.rollT = 0; P.lastRoll = now; P.rollDir = P.turn < -0.1 ? -1 : 1;
+  G.tricks++; G.score += 50; toast2('Barrel roll +50', 'var(--gold)'); sfx.roll();
+}
+const EASE = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+function physics(dt) {
+  P.vy += (C.vyTarget - P.vy) * Math.min(1, dt * 2.5);
+  P.turn += (C.turnInput - P.turn) * Math.min(1, dt * 4);
+  P.yaw -= P.turn * 0.9 * dt;
+  P.speed += ((C.brake ? 18 : 38) - P.speed) * Math.min(1, dt * 1.5);
+  P.pos.addScaledVector(fwdOf(P.yaw), P.speed * dt);
+  P.pos.y += P.vy * dt;
+  if (P.pos.y > 260) { P.pos.y = 260; P.vy = Math.min(P.vy, 0); }
+  if (P.pos.y < 1.5) crash();
+  let roll = 0;
+  if (P.rollT >= 0) { P.rollT += dt / 0.9; roll = EASE(Math.min(1, P.rollT)) * Math.PI * 2 * P.rollDir; if (P.rollT >= 1) P.rollT = -1; }
+  plane.position.copy(P.pos);
+  plane.rotation.set(Math.atan2(P.vy, P.speed) * 0.8, P.yaw, -P.turn * 0.75 - roll);
+  plane.getObjectByName('prop').rotation.z += dt * (20 + P.speed);
+  shadow.position.set(P.pos.x, 0.3, P.pos.z);
+  shadow.material.opacity = clamp(0.4 - P.pos.y / 400, 0.05, 0.4);
+  shadow.scale.setScalar(1 + P.pos.y / 80);
+}
+
+/* ---------------- shots & balloons ---------------- */
+let shots = [], balloons = [];
+const shotGeo = new THREE.SphereGeometry(0.6, 8, 6), shotMat = new THREE.MeshBasicMaterial({ color: 0xffd84d, fog: false });
+const BAL_COLORS = [0xff6b6b, 0xffd84d, 0x6fd3ff, 0xc792ff];
+function fire(now) {
+  if (now - P.lastFire < 220) return;
+  if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+  P.lastFire = now; G.shots++;
+  const dir = fwdOf(P.yaw); dir.y = Math.sin(Math.atan2(P.vy, P.speed)); dir.normalize();
+  const m = new THREE.Mesh(shotGeo, shotMat); m.position.copy(P.pos).addScaledVector(dir, 5); scene.add(m);
+  shots.push({ m, v: dir.multiplyScalar(P.speed + 150), life: 1.6 });
+  $('fire').classList.add('on'); setTimeout(() => $('fire').classList.remove('on'), 150);
+  sfx.pew();
+}
+function makeBalloon(pos) {
+  const g = new THREE.Group(), col = BAL_COLORS[Math.floor(Math.random() * BAL_COLORS.length)];
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(3, 14, 10), new THREE.MeshLambertMaterial({ color: col }));
+  ball.scale.y = 1.15;
+  const str = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6, 4), new THREE.MeshBasicMaterial({ color: 0xf3efe6 })); str.position.y = -6;
+  g.add(ball, str); g.position.copy(pos); scene.add(g);
+  balloons.push({ g, base: pos.clone(), col, phase: Math.random() * 6 });
+}
+function popBalloon(b, ram) {
+  balloons.splice(balloons.indexOf(b), 1); scene.remove(b.g);
+  burst(b.g.position, b.col, 50, 22); sfx.pop(); shake(0.4);
+  const pts = ram ? 75 : 150; G.score += pts; G.pops++;
+  toast2(`${ram ? 'Ram' : 'Pop'} +${pts}`, 'var(--bad)');
+}
+function updateShots(dt, now) {
+  for (const b of balloons) b.g.position.y = b.base.y + Math.sin(now / 700 + b.phase) * 1.2;
+  shots = shots.filter(s => {
+    s.m.position.addScaledVector(s.v, dt); s.life -= dt;
+    const hit = balloons.find(b => b.g.position.distanceTo(s.m.position) < 7);
+    if (hit) popBalloon(hit, false);
+    if (hit || s.life <= 0) { scene.remove(s.m); return false; } return true;
+  });
+  const ram = balloons.find(b => b.g.position.distanceTo(P.pos) < 5);
+  if (ram) popBalloon(ram, true);
+  balloons.filter(b => b.g.position.distanceTo(P.pos) > 2200).forEach(b => { scene.remove(b.g); balloons.splice(balloons.indexOf(b), 1); });
+}
+
+/* ---------------- rings & courses ---------------- */
+const RING_R = 14;
+const geoCache = {};
+const ringGeoFor = r => geoCache[r] || (geoCache[r] = new THREE.TorusGeometry(r, 1.1, 12, 48));
+let rings = [], fading = [], lastTarget = null, lastGuide = 0;
+const G = {};
+let run = null; // { type:'free'|'course', song, timeLeft, tonic, ended }
+
+function labelSprite(text, color) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d');
+  g.font = '700 64px "Chakra Petch", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 10; g.strokeStyle = 'rgba(13,18,36,.85)'; g.strokeText(text, 128, 50); g.fillStyle = color; g.fillText(text, 128, 50);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, fog: false, depthWrite: false }));
+  s.scale.set(16, 6, 1); return s;
+}
+function makeRing(pos, yaw, opts = {}) {
+  const r = opts.r || RING_R;
+  const mesh = new THREE.Mesh(ringGeoFor(r), new THREE.MeshBasicMaterial({ color: 0x6fd3ff, transparent: true, opacity: 0.5, fog: false }));
+  mesh.position.copy(pos); mesh.rotation.y = yaw; scene.add(mesh);
+  const ring = { mesh, pos: pos.clone(), yaw, fwd: fwdOf(yaw), prevAlong: -Infinity, r, note: opts.note, finish: !!opts.finish, label: null };
+  if (opts.label) { ring.label = labelSprite(opts.label, opts.labelColor || '#ffd84d'); ring.label.position.copy(pos).add(new THREE.Vector3(0, r + 5, 0)); scene.add(ring.label); }
+  return ring;
+}
+function removeRing(r) { scene.remove(r.mesh); if (r.label) scene.remove(r.label); }
+function clearWorld() {
+  rings.forEach(removeRing); rings = [];
+  fading.forEach(f => removeRing(f.ring)); fading = [];
+  balloons.forEach(b => scene.remove(b.g)); balloons = [];
+  shots.forEach(s => scene.remove(s.m)); shots = [];
+  lastTarget = null;
+}
+function spawnFree() {
+  const last = rings[rings.length - 1];
+  const yaw = last.yaw + (Math.random() * 2 - 1) * 0.6;
+  const pos = last.pos.clone().addScaledVector(fwdOf(yaw), 150 + Math.random() * 60);
+  pos.y = clamp(last.pos.y + (Math.random() * 2 - 1) * 40, 25, 170);
+  if (Math.random() < 0.4) {
+    const mid = last.pos.clone().lerp(pos, 0.5).addScaledVector(rightOf(yaw), (Math.random() < 0.5 ? -1 : 1) * 6); mid.y += 2;
+    makeBalloon(mid);
+  }
+  rings.push(makeRing(pos, yaw));
+}
+function buildFree() {
+  clearWorld();
+  const start = P.pos.clone().addScaledVector(fwdOf(P.yaw), 130); start.y = clamp(P.pos.y, 30, 150);
+  rings.push(makeRing(start, P.yaw));
+  while (rings.length < 6) spawnFree();
+}
+const noteFreq = semis => S.center * Math.pow(2, semis / 12);
+function buildCourse(song) {
+  clearWorld();
+  const ns = song.notes.map(n => n[0]), lo = Math.min(...ns), hi = Math.max(...ns);
+  run.tonic = -Math.round((lo + hi) / 2); // centre the melody on your comfortable note
+  let yaw = P.yaw, pos = P.pos.clone(), dist = 140, prev = null;
+  song.notes.forEach(([n, beats], i) => {
+    yaw += song.weave * Math.sin(i * 0.9 + 0.6);
+    pos = pos.clone().addScaledVector(fwdOf(yaw), dist); pos.y = 35 + (n - lo) * 7;
+    const semis = n + run.tonic;
+    const label = '♪';
+    const ring = makeRing(pos, yaw, { note: { semis, i }, label });
+    if (prev && i % 4 === 2) { const mid = prev.pos.clone().lerp(pos, 0.5).addScaledVector(rightOf(yaw), (i % 8 === 2 ? 1 : -1) * 6); mid.y += 2; makeBalloon(mid); }
+    rings.push(ring); prev = ring; dist = 100 + beats * 70;
+  });
+  const fpos = pos.clone().addScaledVector(fwdOf(yaw), 220);
+  rings.push(makeRing(fpos, yaw, { r: RING_R * 1.5, finish: true, label: 'FINISH', labelColor: '#7ee08a' }));
+  P.pos.y = rings[0].pos.y;
+}
+function respawnAt(ring) {
+  P.yaw = ring.yaw; P.pos.copy(ring.pos).addScaledVector(ring.fwd, -140); P.vy = 0; P.turn = 0;
+  rings.forEach(r => r.prevAlong = -Infinity);
+}
+function sungSemis() {
+  if (!A.recent.length) return null;
+  return median(A.recent.map(r => r.s));
+}
+const octFold = d => { let x = ((d % 12) + 12) % 12; return x > 6 ? x - 12 : x; };
+function resolve(ring, hit) {
+  rings.splice(rings.indexOf(ring), 1);
+  ring.mesh.material.color.set(hit ? 0x7ee08a : 0xff6b6b); ring.mesh.material.opacity = 0.9;
+  fading.push({ ring, t: 0 });
+  if (ring.finish) { burst(ring.pos, 0x7ee08a, 120, 30); sfx.finish(); endRun(); return; }
+  G.total++;
+  const f = ring.note ? noteFreq(ring.note.semis) : 880;
+  if (hit) {
+    G.hit++; G.streak++; G.best = Math.max(G.best, G.streak);
+    const mult = 1 + Math.floor(G.streak / 3); G.score += 100 * mult;
+    toast(mult > 1 ? `+${100 * mult}  ×${mult}` : '+100', 'var(--good)');
+    burst(ring.pos, 0xffb347, 40, 16); sfx.ring(ring.note ? f : 880 * (1 + (G.streak % 4) * 0.125));
+  } else { G.streak = 0; toast('Missed', 'var(--bad)'); sfx.miss(); }
+  if (hit && ring.note && S.mode === 'mic') {
+    const s = sungSemis();
+    if (s !== null && Math.abs(octFold(s - ring.note.semis)) <= 1) {
+      G.tune++; G.score += 100; toast2('♪ In tune +100', 'var(--gold)'); sfx.tune(f);
+      burst(ring.pos, 0xffd84d, 50, 22);
+    }
+  }
+  if (run.type === 'free') while (rings.length < 6) spawnFree();
+}
+function updateRings(dt) {
+  const tmp = new THREE.Vector3();
+  for (const ring of [...rings]) {
+    tmp.subVectors(P.pos, ring.pos);
+    const along = tmp.dot(ring.fwd);
+    if (ring.prevAlong < 0 && along >= 0) {
+      const lateral = tmp.addScaledVector(ring.fwd, -along).length();
+      const idx = rings.indexOf(ring);
+      for (let k = 0; k < idx; k++) resolve(rings[0], false);
+      if (run.ended) return;
+      resolve(ring, lateral < ring.r);
+      break;
+    }
+    ring.prevAlong = along;
+  }
+  if (run.ended) return;
+  const tgt = rings[0];
+  if (tgt && Math.hypot(tgt.pos.x - P.pos.x, tgt.pos.z - P.pos.z) > 650) {
+    G.streak = 0;
+    if (run.type === 'free') { buildFree(); toast('New course ahead', 'var(--cool)'); }
+    else { respawnAt(tgt); toast('Back on course', 'var(--cool)'); }
+  }
+  rings.forEach((r, i) => {
+    r.mesh.material.color.set(r.finish ? 0x7ee08a : i === 0 ? 0xffb347 : 0x6fd3ff);
+    r.mesh.material.opacity = i === 0 ? 0.95 : 0.45;
+    if (r.label) r.label.material.opacity = i === 0 ? 1 : 0.55;
+  });
+  const nowMs = performance.now();
+  if (rings[0] !== lastTarget || (lastTarget && nowMs - lastGuide > 3000 && lastTarget.pos.distanceTo(P.pos) > 45)) {
+    lastTarget = rings[0]; lastGuide = nowMs;
+    if (lastTarget && lastTarget.note && S.mode === 'mic') sfx.guide(noteFreq(lastTarget.note.semis));
+  }
+  fading = fading.filter(f => { f.t += dt; f.ring.mesh.scale.setScalar(1 + f.t * 1.5); f.ring.mesh.material.opacity = Math.max(0, 0.9 - f.t * 1.5); if (f.ring.label) f.ring.label.material.opacity = Math.max(0, 1 - f.t * 2); if (f.t > 0.6) { removeRing(f.ring); return false; } return true; });
+}
+
+let shakeAmt = 0;
+const shake = a => { shakeAmt = Math.max(shakeAmt, a); };
+function crash() {
+  if (navigator.vibrate) try { navigator.vibrate([60, 40, 120]); } catch (e) {}
+  G.crashes++; G.streak = 0;
+  burst(new THREE.Vector3(P.pos.x, 1, P.pos.z), 0xcfe8ff, 80, 20); sfx.splash(); shake(1.4);
+  if (run.type === 'free') { run.timeLeft = Math.max(0, run.timeLeft - 5); P.pos.y = 70; P.vy = 0; buildFree(); toast('Splash! −5 s', 'var(--cool)'); }
+  else { if (rings[0]) respawnAt(rings[0]); else P.pos.y = 70; toast('Splash! Keep singing', 'var(--cool)'); }
+}
+
+/* ---------------- HUD ---------------- */
+let toastTimer, toast2Timer;
+function toast(msg, color) { const t = $('toast'); t.textContent = msg; t.style.color = color; t.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.opacity = 0, 1100); }
+function toast2(msg, color) { const t = $('toast2'); t.textContent = msg; t.style.color = color; t.style.opacity = 1; clearTimeout(toast2Timer); toast2Timer = setTimeout(() => t.style.opacity = 0, 1100); }
+const SPAN = 8;
+const pct = s => 50 + clamp(s, -SPAN, SPAN) / SPAN * 50;
+function layoutStrip() {
+  const tr = $('pitchTrack'), vowel = S.mode === 'mic' && S.steer === 'vowel';
+  tr.querySelectorAll('.tick').forEach(t => t.remove());
+  if (vowel) {
+    const L = S.invert ? 'eee' : 'ooo', Rv = S.invert ? 'ooo' : 'eee';
+    $('lblL').textContent = `◀ ${L} · left`; $('lblR').textContent = `${Rv} · right ▶`;
+    $('dead').style.left = (50 - S.vDead * 50) + '%'; $('dead').style.width = (S.vDead * 100) + '%';
+    $('fullL').hidden = $('fullR').hidden = true;
+  } else {
+    $('lblL').textContent = S.invert ? '◀ Higher · left' : '◀ Lower · left';
+    $('lblR').textContent = S.invert ? 'Lower · right ▶' : 'Higher · right ▶';
+    for (let s = -SPAN; s <= SPAN; s++) { const t = document.createElement('div'); t.className = 'tick'; t.style.left = pct(s) + '%'; tr.appendChild(t); }
+    $('dead').style.left = pct(-S.dead) + '%'; $('dead').style.width = (pct(S.dead) - pct(-S.dead)) + '%';
+    $('fullL').hidden = $('fullR').hidden = false;
+    $('fullL').style.left = pct(-S.turnRange) + '%'; $('fullR').style.left = pct(S.turnRange) + '%';
+  }
+}
+const v3 = new THREE.Vector3();
+const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function hud() {
+  if (run.type === 'free') { $('sTime').textContent = fmtTime(Math.ceil(run.timeLeft)); $('sTime').classList.toggle('low', run.timeLeft < 10); }
+  else { const done = run.song.notes.length - rings.filter(r => !r.finish).length; $('sTime').textContent = `${done}/${run.song.notes.length}`; }
+  $('sScore').textContent = G.score; $('sStreak').textContent = G.streak;
+  $('sRings').textContent = `${G.hit}/${G.total}`; $('sAlt').textContent = Math.round(P.pos.y);
+  $('vy').textContent = (P.vy >= 0 ? '+' : '') + P.vy.toFixed(0);
+  $('brake').classList.toggle('on', C.brake);
+  $('roll').classList.toggle('on', P.rollT >= 0);
+
+  if (S.mode === 'mic') {
+    const ref = S.steer === 'vowel' ? blendRef() : S.refDb;
+    const r = ref + S.lvAdj, b = holdBand() / S.volSens, lo = r + S.soft / S.volSens - 4, hi = r + S.loud / S.volSens + 4, f = v => clamp((v - lo) / (hi - lo), 0, 1);
+    $('volFill').style.height = f(A.dbS) * 100 + '%';
+    $('volRef').style.bottom = f(r) * 100 + '%';
+    $('volBand').style.bottom = f(r - b) * 100 + '%'; $('volBand').style.height = (f(r + b * 0.6) - f(r - b)) * 100 + '%';
+    if (S.steer === 'vowel') {
+      const t = S.invert ? -A.vturnS : A.vturnS;
+      $('pMark').style.left = (50 + clamp(t, -1, 1) * 50) + '%';
+      const top = VOWELS.reduce((a, b) => A.w[a] > A.w[b] ? a : b);
+      $('note').textContent = C.pitchActive ? `“${top}” ${Math.round(A.w[top] * 100)}%` : 'sing to steer';
+    } else {
+      $('pMark').style.left = pct(S.invert ? -C.semis : C.semis) + '%';
+      $('note').textContent = C.pitchActive ? `${noteName(A.freq)} · ${C.semis >= 0 ? '+' : ''}${C.semis.toFixed(1)} st` : `center ${noteName(S.center)}`;
+    }
+    // sing-along widget
+    const tgt = rings[0], show = run.type === 'course' && tgt && tgt.note;
+    $('sing').hidden = !show;
+    if (show) {
+      const s = sungSemis(), you = $('singYou');
+      if (s === null) { you.textContent = 'sing it'; you.classList.remove('ok'); }
+      else {
+        const d = octFold(s - tgt.note.semis), ok = Math.abs(d) <= 1;
+        you.textContent = ok ? '✓ in tune' : d < 0 ? '↑ go higher' : '↓ go lower'; you.classList.toggle('ok', ok);
+      }
+    }
+  } else {
+    $('volFill').style.height = (50 + C.vyTarget * 3) + '%'; $('volRef').style.bottom = '50%';
+    $('pMark').style.left = (50 + C.turnInput * S.turnRange / SPAN * 50) + '%';
+    $('note').textContent = 'keyboard'; $('sing').hidden = true;
+  }
+  $('pMark').classList.toggle('on', C.pitchActive);
+
+  const tgt = rings[0], el = $('target');
+  if (!tgt) { el.hidden = true; return; }
+  el.hidden = false;
+  v3.copy(tgt.pos).project(camera);
+  const behind = v3.z > 1;
+  let x = v3.x, y = v3.y; if (behind) { x = -x; y = -y; }
+  const off = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.85;
+  if (off) { const m = Math.max(Math.abs(x) / 0.78, Math.abs(y) / 0.8); x /= m; y /= m; }
+  el.style.left = ((x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - y) / 2 * innerHeight) + 'px';
+  $('tArrow').style.display = off ? 'block' : 'none'; $('tBox').style.display = off ? 'none' : 'block';
+  $('tArrow').style.transform = `rotate(${Math.atan2(x, y)}rad)`;
+  const rv = rightOf(P.yaw), dx = tgt.pos.x - P.pos.x, dz = tgt.pos.z - P.pos.z, side = dx * rv.x + dz * rv.z, dh = tgt.pos.y - P.pos.y;
+  let wR, wL;
+  if (S.mode !== 'mic') { wR = 'turn ▶'; wL = '◀ turn'; }
+  else if (S.steer === 'vowel') { wR = (S.invert ? '“ooo”' : '“eee”') + ' ▶'; wL = '◀ ' + (S.invert ? '“eee”' : '“ooo”'); }
+  else { wR = (S.invert ? 'lower' : 'higher') + ' ▶'; wL = '◀ ' + (S.invert ? 'higher' : 'lower'); }
+  const hints = [];
+  if (side > 12) hints.push(wR); else if (side < -12) hints.push(wL);
+  if (dh > 8) hints.push(S.mode === 'mic' ? 'louder ▲' : 'climb ▲'); else if (dh < -8) hints.push(S.mode === 'mic' ? 'softer ▼' : 'dive ▼');
+  $('tHint').textContent = hints.join('  ·  ') || 'hold it';
+}
+function showHud(on) {
+  ['top', 'vol', 'pitch', 'right'].forEach(id => $(id).hidden = !on);
+  const touchMode = S.mode === 'kb' && IS_TOUCH;
+  $('kbHelp').hidden = !(on && S.mode === 'kb' && !IS_TOUCH);
+  $('touch').hidden = !(on && touchMode);
+  if (on && touchMode) { $('pitch').hidden = true; $('right').hidden = true; }
+  $('roll').hidden = $('fire').hidden = !S.tricks;
+  $('sTimeLbl').textContent = run && run.type === 'course' ? 'Notes' : 'Time';
+  if (!on) { $('target').hidden = true; $('sing').hidden = true; }
+}
+
+/* ---------------- calibration ---------------- */
+const STEP_INFO = {
+  quiet:  { title: 'Stay quiet…', text: 'Measuring your room’s background noise for 2 seconds.' },
+  low:    { title: 'Hum a low note', text: 'Pick a low note you can hold easily, not your very lowest. Hold a steady “mmm” at a volume you could keep up all day.' },
+  high:   { title: 'Now a high note', text: 'Pick a high note you can hold easily, not your very highest. Keep the same easy volume.' },
+  center: { title: 'Hum a comfortable note', text: 'Hold one steady “mmm” at a volume you could keep up all day. That note becomes straight ahead, and that volume becomes level flight.' },
+  loud:   { title: 'Your low note again, but louder', text: 'Hum the same low note from the first step, but push the volume up, as if you’re climbing. Try to keep the note where it is. This measures how much your pitch creeps up when you get loud.' },
+  aah:    { title: 'Sing “aaah”', text: 'Open mouth, a comfortable note, and a volume you could hold all day. This is straight ahead and level flight.' },
+  ooo:    { title: 'Sing “ooooo”', text: 'Round your lips. Use the same note and volume. This is your left turn.' },
+  eee:    { title: 'Sing “eeeee”', text: 'Spread your lips into a wide smile. Use the same note and volume. This is your right turn.' },
+  soft:   { title: 'Sing “aaah” softly', text: 'As quiet as you can while still clearly singing, not whispering. This sets your full descent.' },
+  vloud:  { title: 'Sing “aaah” loud', text: 'Strong and full, but not shouting, at a level you could repeat many times. This sets your full climb.' },
+  oooL:   { title: 'Loud “ooooo”', text: 'Round lips, pushed loud, as if you’re climbing while turning left. Vowels change color when they’re loud, so this keeps turns accurate on the climb.' },
+  eeeL:   { title: 'Loud “eeeee”', text: 'Wide smile, pushed loud, as if you’re climbing while turning right.' },
+  pew:    { title: 'Say “pew!” three times', text: 'Short and sharp, like a laser, with a little gap between each one. This tunes the trigger to your voice.' }
+};
+const VBASE = { soft: 'aah', vloud: 'aah', oooL: 'ooo', eeeL: 'eee' };
+const LOUDKEYS = ['vloud', 'oooL', 'eeeL'];
+const STEPS = { vowel: ['quiet', 'aah', 'ooo', 'eee', 'soft', 'vloud', 'oooL', 'eeeL', 'pew'], pitch: ['quiet', 'low', 'high', 'loud', 'pew'] };
+const NEED = { low: 60, high: 60, center: 70, loud: 45, aah: 80, ooo: 80, eee: 80, soft: 45, vloud: 45, oooL: 45, eeeL: 45, pew: 3 };
+const CAL = { list: [], i: 0, t0: 0, readyUntil: 0, frames: [], full: true, single: false, store: {} };
+
+function startCalib(steer, quick, single) {
+  S.steer = steer;
+  phase = 'calib'; showHud(false); hideOverlays();
+  $('calib').hidden = false;
+  CAL.single = !!single; CAL.full = !quick && !single;
+  if (CAL.full) CAL.store = {};
+  CAL.list = single ? [single] : quick ? ['quiet'] : STEPS[steer]; CAL.i = 0;
+  enterStep(performance.now(), false);
+}
+function enterStep(now, withPause) {
+  const key = CAL.list[CAL.i], info = STEP_INFO[key];
+  CAL.frames = []; CAL.t0 = now + (withPause ? 900 : 0); CAL.readyUntil = withPause ? now + 900 : 0;
+  $('calStep').textContent = CAL.single ? 'Re-recording one step' : CAL.full ? `${S.steer === 'vowel' ? 'Vowel' : 'Pitch'} calibration · step ${CAL.i + 1} of ${CAL.list.length}` : 'Welcome back · using your saved voice';
+  $('calTitle').textContent = info.title; $('calText').textContent = info.text;
+  $('calFill').style.width = '0%'; $('calErr').textContent = '';
+}
+function finishStep(now) {
+  const key = CAL.list[CAL.i], fr = CAL.frames;
+  if (key === 'quiet') S.floorDb = median(fr.map(f => f.db));
+  else if (key === 'center') { S.center = median(fr.map(f => f.f)); S.refDb = median(fr.map(f => f.db)); }
+  else if (key === 'low') { S.low = median(fr.map(f => f.f)); CAL.lowDb = median(fr.map(f => f.db)); }
+  else if (key === 'high') {
+    let hi = median(fr.map(f => f.f));
+    if (hi < S.low) { const t = hi; hi = S.low; S.low = t; }
+    S.high = hi;
+    S.center = Math.sqrt(S.low * S.high);             // halfway, in musical terms
+    S.refDb = (CAL.lowDb + median(fr.map(f => f.db))) / 2;
+    const half = 12 * Math.log2(S.high / S.low) / 2;
+    S.turnRange = clamp(Math.round(half * 0.8 * 2) / 2, 2, 8); // a full turn uses most of your half-range
+    $('setRange').value = S.turnRange; $('oRange').textContent = S.turnRange;
+    S.bias = 0; S.trim = 0; $('setTrim').value = 0; $('oTrim').textContent = '0';
+    if (half * 2 < 4) CAL.warn = 'Your low and high notes were close together. Spread them further apart and recalibrate for easier steering.';
+  }
+  else if (key === 'loud') {
+    if (fr.length >= 15) {
+      const semis = median(fr.map(f => 12 * Math.log2(f.f / S.low))), ddb = median(fr.map(f => f.db)) - CAL.lowDb;
+      S.slope = ddb > 2 ? clamp(semis / ddb, 0, 0.25) : 0.12; // capped: a deliberate pitch change is not drift
+      S.loud = clamp(ddb, 4, 20); S.soft = -0.8 * S.loud;
+    } else { S.slope = 0.12; S.loud = 8; S.soft = -6.4; }
+  } else if (key === 'pew') {
+    if (fr.length >= 2) {
+      S.pewJump = clamp(0.6 * median(fr.map(b => b.jump)), 6, 9); // capped so a pew on top of a hum still fires
+      S.pewMin = clamp(0.6 * median(fr.map(b => b.height)), 8, 15);
+      S.pewDur = clamp(1.8 * median(fr.map(b => b.dur)), 300, 700);
+    } else { S.pewJump = 10; S.pewMin = 14; S.pewDur = 450; CAL.warn = 'Didn’t catch your pews. Re-record “Pew” on the check screen.'; }
+  } else {
+    CAL.store[key] = fr.map(f => f.env);
+    const mdb = fr.length ? median(fr.map(f => f.db)) : null;
+    if (key === 'soft') S.soft = fr.length >= 15 ? clamp(mdb - S.refV.aah, -20, -2) : -8;
+    else if (LOUDKEYS.includes(key)) {
+      const base = VBASE[key], off = fr.length >= 15 ? clamp(mdb - S.refV[base], 2, 20) : 8;
+      S.loudV[base] = off; if (key === 'vloud') S.loud = off;
+    }
+    else {
+      S.refV[key] = mdb;
+      if (key === 'aah') {
+        S.center = median(fr.map(f => f.f)); S.refDb = S.refV.aah;
+        // mic check
+        if (mdb > -8) S.micNote = 'Your voice is close to the mic’s limit and may distort. Move back a little or turn down the input level.';
+        else if (mdb - S.floorDb < 15) S.micNote = `Your voice is only ${Math.round(mdb - S.floorDb)} dB above the room noise. Move closer to the mic or find a quieter spot.`;
+        else S.micNote = '';
+      }
+    }
+  }
+  CAL.i++;
+  if (CAL.i < CAL.list.length) { enterStep(now, true); return; }
+  let warn = CAL.warn || ''; CAL.warn = '';
+  if ((CAL.full || CAL.single) && S.steer === 'vowel') {
+    const dmin = recomputeVowel();
+    if (dmin < 6) warn = 'Two of your vowels sound alike. Exaggerate the mouth shapes, then re-record the one that fails the vowel test.';
+  }
+  if (CAL.full) {
+    S.cal[S.steer] = true;
+    if (S.steer === 'pitch') S.pitchCalVer = 2;
+    if (S.steer === 'vowel') S.vowelCalVer = 3;
+  }
+  A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; S.lvAdj = 0;
+  saveProfile();
+  if (CAL.full || CAL.single) showCheck(); else showMenu();
+  if (warn) toast2(warn, 'var(--bad)');
+}
+// Rebuild vowel templates from every take this session: mean shape, per-point variance, outlier limit
+function recomputeVowel() {
+  const st = CAL.store, sets = { ooo: [...(st.ooo || []), ...(st.oooL || [])], eee: [...(st.eee || []), ...(st.eeeL || [])], aah: [...(st.aah || []), ...(st.soft || []), ...(st.vloud || [])] };
+  for (const v of VOWELS) {
+    const fr = sets[v]; if (!fr || !fr.length) continue;
+    const n = fr[0].length, mean = new Array(n).fill(0), vr = new Array(n).fill(0);
+    fr.forEach(e => e.forEach((x, i) => mean[i] += x / fr.length));
+    fr.forEach(e => e.forEach((x, i) => vr[i] += (x - mean[i]) ** 2 / fr.length));
+    S.T[v] = mean; S.varV[v] = vr;
+  }
+  computePvar();
+  const dmin = Math.min(vdist(S.T.ooo, S.T.aah), vdist(S.T.aah, S.T.eee), vdist(S.T.ooo, S.T.eee));
+  S.tau = Math.max(0.3, 0.2 * dmin);
+  const inClass = [];
+  for (const v of VOWELS) (sets[v] || []).forEach(e => inClass.push(vdist(e, S.T[v])));
+  if (inClass.length) { inClass.sort((a, b) => a - b); S.outlier = Math.max(6, 3 * inClass[Math.floor(inClass.length * 0.95)]); }
+  return dmin;
+}
+function calibTick(now) {
+  const key = CAL.list[CAL.i];
+  if (now < CAL.readyUntil) { $('calLive').textContent = 'Get ready…'; return; }
+  if (key === 'quiet') {
+    CAL.frames.push({ db: A.db });
+    const p = (now - CAL.t0) / 2000; $('calFill').style.width = clamp(p, 0, 1) * 100 + '%';
+    $('calLive').textContent = `${A.db.toFixed(0)} dB`;
+    if (p >= 1) finishStep(now);
+    return;
+  }
+  if (key === 'pew') { pewCalTick(now); return; }
+  const ok = A.voiced && (key !== 'loud' || A.db > CAL.lowDb + 3) && (key !== 'soft' || A.db < S.refV.aah - 2) && (!LOUDKEYS.includes(key) || A.db > S.refV[VBASE[key]] + 3);
+  if (ok) CAL.frames.push({ f: A.freq, db: A.db, env: A.env.slice() });
+  const p = CAL.frames.length / NEED[key]; $('calFill').style.width = clamp(p, 0, 1) * 100 + '%';
+  if (key === 'loud') {
+    const up = A.db - CAL.lowDb;
+    $('calLive').textContent = A.voiced ? (up < 3 ? 'Louder…' : `+${up.toFixed(0)} dB louder ✓ keep it going`) : '…listening';
+  }
+  else if (key === 'soft' || LOUDKEYS.includes(key)) {
+    const d = A.db - S.refV[VBASE[key]], good = key === 'soft' ? d < -2 : d > 3;
+    $('calLive').textContent = A.voiced ? (good ? `${d > 0 ? '+' : ''}${d.toFixed(0)} dB ✓ hold it` : key === 'soft' ? 'Softer…' : 'Louder…') : '…listening';
+  }
+  else $('calLive').textContent = A.voiced ? 'Hearing you ✓ keep holding it' : '…listening';
+  if (p >= 1) { finishStep(now); return; }
+  if (now - CAL.t0 > 10000) {
+    if (key === 'loud' || key === 'soft' || LOUDKEYS.includes(key)) { finishStep(now); return; }
+    $('calErr').textContent = 'Couldn’t lock onto a steady note. Sing a little louder and hold one pitch. Trying again…';
+    CAL.t0 = now; CAL.frames = [];
+  }
+}
+
+// Pew calibration: catch three short bursts and measure their attack, height and length
+function pewCalTick(now) {
+  const pw = CAL.pw || (CAL.pw = { hist: [], st: null, msg: '' });
+  pw.hist.push({ t: now, db: A.db }); while (pw.hist.length && now - pw.hist[0].t > 110) pw.hist.shift();
+  const base = Math.min(...pw.hist.map(h => h.db));
+  if (!pw.st) {
+    if (A.db - base >= 6 && A.db > S.floorDb + 8) pw.st = { t0: now, peak: A.db, base };
+  } else {
+    pw.st.peak = Math.max(pw.st.peak, A.db);
+    if (A.db < pw.st.peak - 7) {
+      const dur = now - pw.st.t0;
+      if (dur < 700) { CAL.frames.push({ jump: pw.st.peak - pw.st.base, height: pw.st.peak - S.floorDb, dur }); pw.msg = ''; }
+      pw.st = null;
+    } else if (now - pw.st.t0 > 700) { pw.st = null; pw.msg = 'Shorter! Make it a quick “pew!”'; }
+  }
+  const n = CAL.frames.length;
+  $('calFill').style.width = clamp(n / 3, 0, 1) * 100 + '%';
+  $('calLive').textContent = pw.msg || (n ? `Pew ${n} of 3 ✓` : 'Say “pew!”');
+  if (n >= 3) { CAL.pw = null; finishStep(now); return; }
+  if (now - CAL.t0 > 15000) { CAL.pw = null; finishStep(now); }
+}
+
+/* ---------------- calibration check ---------------- */
+const TEST = { on: false };
+const REDO = { vowel: [['aah', '“aah”'], ['ooo', '“ooo”'], ['eee', '“eee”'], ['soft', 'Soft'], ['vloud', 'Loud “aah”'], ['oooL', 'Loud “ooo”'], ['eeeL', 'Loud “eee”'], ['pew', 'Pew']], pitch: [['pew', 'Pew']] };
+const CK = { pews: 0 };
+function showCheck() {
+  phase = 'check'; showHud(false); hideOverlays(); clearWorld();
+  $('check').hidden = false;
+  const vowel = S.steer === 'vowel';
+  $('ckVowelGrp').hidden = !vowel;
+  $('ckRes').innerHTML = ''; $('ckTestTxt').textContent = ''; TEST.on = false; $('ckTest').disabled = false;
+  CK.pews = 0; EV.fire = false; $('ckPew').textContent = 'Say “pew!” to test the trigger';
+  $('ckMic').hidden = !S.micNote; $('ckMic').textContent = S.micNote || '';
+  $('zStraight').style.left = (50 - S.vDead * 50) + '%'; $('zStraight').style.width = (S.vDead * 100) + '%';
+  $('ckRedo').innerHTML = REDO[S.steer].map(([k, l]) => `<button class="go alt small" data-redo="${k}">${l}</button>`).join('') + '<button class="go alt small" data-redo="all">Everything</button>';
+  document.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => b.dataset.redo === 'all' ? startCalib(S.steer, false) : startCalib(S.steer, false, b.dataset.redo));
+}
+function checkTick(now) {
+  if (EV.fire) { CK.pews++; $('ckPew').textContent = `💥 Pew heard! (${CK.pews})`; }
+  const ref = S.steer === 'vowel' ? blendRef() : S.refDb, b = holdBand() / S.volSens;
+  const lo = ref + S.soft / S.volSens - 4, hi = ref + loudOff() / S.volSens + 4, pos = v => clamp((v - lo) / (hi - lo), 0, 1) * 100;
+  $('zDown').style.left = '0'; $('zDown').style.width = pos(ref - b) + '%';
+  $('zHold').style.left = pos(ref - b) + '%'; $('zHold').style.width = (pos(ref + b * 0.6) - pos(ref - b)) + '%';
+  $('zUp').style.left = pos(ref + b * 0.6) + '%'; $('zUp').style.width = (100 - pos(ref + b * 0.6)) + '%';
+  $('ckVolMk').style.left = pos(A.dbS) + '%';
+  const sounding = A.dbS > S.floorDb + 6, vy = volToVy((A.dbS - ref) * S.volSens);
+  $('ckVolMk').classList.toggle('off', !sounding);
+  $('ckVolTxt').textContent = !sounding ? 'Silent: gliding down' : vy === 0 ? '✓ Holding altitude' : vy > 0 ? `▲ Climbing · ${Math.round(vy / 18 * 100)}% power` : `▼ Descending · ${Math.round(-vy / 12 * 100)}% power`;
+  if (S.steer !== 'vowel') return;
+  const t = A.vturnS, recentOut = now - (A.outAt || 0) < 250, voicedNow = now - A.lastVoiced < 150;
+  $('ckVowMk').style.left = (50 + clamp(t, -1, 1) * 50) + '%';
+  $('ckVowMk').classList.toggle('off', !voicedNow || recentOut);
+  $('ckVowTxt').textContent = !voicedNow ? 'Sing a vowel…' : recentOut ? 'That isn’t one of your vowels, so the game ignores it' : `“${A.cls || '…'}” · ${Math.round((A.w[A.cls] || 0) * 100)}% sure`;
+  if (!TEST.on) return;
+  const v = TEST.seq[TEST.i];
+  if (now < TEST.ready) { $('ckTestTxt').textContent = `Get ready: sing “${v}”`; return; }
+  if (now < TEST.ready + 2000) {
+    $('ckTestTxt').textContent = `Sing “${v}”… ${Math.ceil((TEST.ready + 2000 - now) / 1000)}`;
+    if (A.clsAt === now && A.voiced) { TEST.total++; if (A.cls === v) TEST.correct++; }
+    return;
+  }
+  TEST.res[v] = TEST.total ? TEST.correct / TEST.total : 0;
+  TEST.i++; TEST.correct = TEST.total = 0; TEST.ready = now + 900;
+  if (TEST.i < TEST.seq.length) return;
+  TEST.on = false; $('ckTest').disabled = false;
+  const bad = VOWELS.filter(x => TEST.res[x] < 0.8);
+  $('ckRes').innerHTML = ['ooo', 'aah', 'eee'].map(x => `<div class="tr ${TEST.res[x] >= 0.8 ? 'good' : 'bad'}"><b>${Math.round(TEST.res[x] * 100)}%</b><span>“${x}” ${TEST.res[x] >= 0.8 ? '✓' : '✗'}</span></div>`).join('');
+  $('ckTestTxt').textContent = bad.length ? `Re-record ${bad.map(x => '“' + x + '”').join(' and ')} below, and exaggerate the mouth shape.` : 'All three vowels read clearly. You’re ready to fly.';
+}
+$('ckTest').onclick = () => { Object.assign(TEST, { on: true, seq: ['ooo', 'aah', 'eee'], i: 0, ready: performance.now() + 900, correct: 0, total: 0, res: {} }); $('ckTest').disabled = true; $('ckRes').innerHTML = ''; };
+$('ckFly').onclick = () => showMenu();
+
+/* ---------------- menus, runs, results ---------------- */
+const bests = store.get('bests', {});
+const starStr = n => '★'.repeat(n) + `<span class="off">${'★'.repeat(3 - n)}</span>`;
+function hideOverlays() { ['intro', 'calib', 'check', 'menu', 'results', 'pause'].forEach(id => $(id).hidden = true); }
+function showMenu() {
+  phase = 'menu'; showHud(false); hideOverlays(); clearWorld();
+  $('menu').hidden = false;
+  const mic = S.mode === 'mic';
+  $('menuSteer').textContent = !mic ? 'Keyboard mode' : S.steer === 'vowel' ? 'Vowel steering' : 'Pitch steering';
+  $('mSwitch').hidden = $('mRecal').hidden = $('mCheck').hidden = !mic;
+  $('mSwitch').textContent = S.steer === 'vowel' ? 'Switch to pitch' : 'Switch to vowels';
+  const fb = bests.free;
+  $('freeList').innerHTML = `<button class="run free" data-run="free"><b>Free Flight</b><span class="diff">${FREE_SECONDS} seconds · endless rings</span><div class="meta"><span>Best ${fb ? fb.score : '–'}</span><span>Splash costs 5 s</span></div></button>`;
+  $('songList').innerHTML = SONGS.map(s => {
+    const b = bests[s.id];
+    return `<button class="run" data-run="${s.id}"><b>${s.name}</b><span class="diff">${'●'.repeat(s.diff)}${'○'.repeat(3 - s.diff)} · ${s.notes.length} notes</span><div class="meta"><span class="stars">${starStr(b ? b.stars : 0)}</span><span>${b ? `${b.score} · ♪${b.tune}/${s.notes.length}` : 'not flown'}</span></div></button>`;
+  }).join('');
+  document.querySelectorAll('[data-run]').forEach(el => el.onclick = () => startRun(el.dataset.run));
+}
+let wake = null, tipped = false;
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (phase === 'fly') togglePause(); }
+  else { if (actx) actx.resume(); if (SFX.ctx) SFX.ctx.resume(); if (phase === 'fly' || phase === 'pause') keepAwake(); }
+});
+function startRun(id) {
+  keepAwake();
+  if (IS_MOBILE && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  if (IS_MOBILE && innerHeight > innerWidth && !tipped) { tipped = true; setTimeout(() => toast2('Tip: turn your phone sideways for a wider view', 'var(--ink)'), 1300); }
+  sfxInit(); if (SFX.ctx) SFX.ctx.resume();
+  hideOverlays();
+  Object.assign(G, { score: 0, streak: 0, best: 0, hit: 0, total: 0, crashes: 0, tune: 0, pops: 0, tricks: 0, shots: 0 });
+  P.vy = 0; P.turn = 0; P.speed = 38; P.rollT = -1; P.pos.y = 70;
+  run = id === 'free' ? { type: 'free', id, timeLeft: FREE_SECONDS, ended: false } : { type: 'course', id, song: SONGS.find(s => s.id === id), ended: false };
+  if (run.type === 'free') buildFree(); else buildCourse(run.song);
+  phase = 'fly'; layoutStrip(); showHud(true); syncPause();
+  toast(run.type === 'free' ? 'Go!' : run.song.name, 'var(--ink)');
+}
+function endRun() {
+  if (run.ended) return; run.ended = true;
+  setTimeout(() => showResults(), run.type === 'free' ? 300 : 900);
+}
+function showResults() {
+  if (S.mode === 'mic') saveProfile(); // keep what was learned in flight
+  phase = 'results'; showHud(false);
+  const course = run.type === 'course', n = course ? run.song.notes.length : 0;
+  const frac = course ? G.hit / n : 0;
+  const stars = course ? (frac >= 1 ? 3 : frac >= 0.8 ? 2 : frac >= 0.5 ? 1 : 0) : 0;
+  const prev = bests[run.id];
+  const isBest = !prev || G.score > prev.score;
+  if (isBest) { bests[run.id] = { score: G.score, stars: Math.max(stars, prev ? prev.stars || 0 : 0), tune: Math.max(G.tune, prev ? prev.tune || 0 : 0) }; }
+  else if (course) { prev.stars = Math.max(prev.stars || 0, stars); prev.tune = Math.max(prev.tune || 0, G.tune); }
+  store.set('bests', bests);
+  $('resKind').textContent = course ? 'Course complete' : 'Time’s up';
+  $('resTitle').textContent = course ? run.song.name : 'Free Flight';
+  $('resStars').innerHTML = course ? starStr(stars) : '';
+  $('resStars').hidden = !course;
+  $('resBest').hidden = !(isBest && G.score > 0);
+  const cells = [['Score', G.score], ['Rings', course ? `${G.hit}/${n}` : `${G.hit}/${G.total}`], ['Best streak', G.best]];
+  if (course && S.mode === 'mic') cells.push(['In tune', `${G.tune}/${n}`]);
+  cells.push(['Balloons', G.pops], ['Barrel rolls', G.tricks], ['Splashes', G.crashes]);
+  $('resGrid').innerHTML = cells.map(([k, v]) => `<div class="res"><b>${v}</b><span>${k}</span></div>`).join('');
+  $('results').hidden = false;
+}
+$('rRetry').onclick = () => startRun(run.id);
+$('rMenu').onclick = showMenu;
+
+function syncPause() {
+  const mic = S.mode === 'mic';
+  $('vowelSets').hidden = !(mic && S.steer === 'vowel');
+  $('pitchSets').hidden = !(mic && S.steer === 'pitch');
+  $('oComp').textContent = S.comp ? `${S.slope.toFixed(2)}/dB` : 'off';
+  $('oLv').textContent = S.autoLv ? `${S.lvAdj >= 0 ? '+' : ''}${S.lvAdj.toFixed(1)} dB` : 'off';
+  $('oBias').textContent = S.autoC ? `${S.bias >= 0 ? '+' : ''}${S.bias.toFixed(1)} st` : 'off';
+  let info;
+  if (!mic) info = IS_TOUCH ? 'Touch controls: ▲ ▼ climb and dive, ◀ ▶ turn, plus Fire, Brake and Roll buttons.' : 'Keyboard mode: arrows to fly, Shift brakes, Space fires, R rolls.';
+  else if (S.steer === 'vowel') info = `Vowel steering. Your center note is ${noteName(S.center)}. Room noise: ${S.floorDb.toFixed(0)} dB.`;
+  else info = `Pitch steering. Your range is ${noteName(S.low)}–${noteName(S.high)}, so straight ahead is ${noteName(S.center)}. Your pitch creeps up ${S.slope.toFixed(2)} semitones per dB louder, and loudness correction ${S.comp ? 'cancels it' : 'is off'}. Auto-center has shifted straight ahead by ${S.bias >= 0 ? '+' : ''}${S.bias.toFixed(1)} semitones.`;
+  $('calInfo').textContent = info;
+}
+function togglePause() {
+  if (phase === 'fly') { phase = 'pause'; syncPause(); $('pause').hidden = false; }
+  else if (phase === 'pause') { phase = 'fly'; $('pause').hidden = true; layoutStrip(); showHud(true); }
+}
+$('pauseBtn').onclick = togglePause;
+$('btnResume').onclick = togglePause;
+$('btnRestart').onclick = () => startRun(run.id);
+$('btnQuit').onclick = showMenu;
+$('mRecal').onclick = () => startCalib(S.steer, false);
+$('mCheck').onclick = () => showCheck();
+$('mSwitch').onclick = () => {
+  const next = S.steer === 'vowel' ? 'pitch' : 'vowel';
+  if (S.cal[next]) { S.steer = next; saveProfile(); showMenu(); } else startCalib(next, false);
+};
+async function startMic(steer) {
+  sfxInit();
+  try {
+    if (!analyser) await initMic();
+    S.mode = 'mic'; hideOverlays();
+    startCalib(steer, !!S.cal[steer]);
+  } catch (e) { const m = $('micErr'); m.hidden = false; m.textContent = 'The microphone isn’t available (' + (e.name || e.message) + '). Check the browser’s mic permission for this page, or use keyboard mode.'; }
+}
+$('btnVowel').onclick = () => startMic('vowel');
+$('btnPitch').onclick = () => startMic('pitch');
+$('btnKb').onclick = () => { sfxInit(); S.mode = 'kb'; showMenu(); };
+if (IS_TOUCH) { $('btnKb').textContent = 'Test with touch controls instead'; $('pauseBtn').textContent = 'PAUSE'; }
+if (IS_MOBILE) $('mobileTip').hidden = false;
+document.querySelectorAll('#touch .tb').forEach(b => {
+  const k = b.dataset.key, act = b.dataset.act;
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); b.classList.add('down');
+    try { b.setPointerCapture(e.pointerId); } catch (_) {}
+    if (k) keys[k] = true;
+    if (phase === 'fly') { if (act === 'fire') fire(performance.now()); if (act === 'roll') startRoll(performance.now()); }
+  });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => { b.classList.remove('down'); if (k) keys[k] = false; }));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+});
+if (S.cal.vowel || S.cal.pitch) {
+  const tip = document.createElement('p'); tip.className = 'tip';
+  tip.textContent = 'Your voice profile is saved. You’ll skip straight to a 2-second noise check. Recalibrate from the hangar if steering feels off.';
+  $('micErr').before(tip);
+}
+const bind = (id, out, key) => { const el = $(id); el.oninput = () => { S[key] = +el.value; $(out).textContent = el.value; layoutStrip(); }; };
+bind('setRange', 'oRange', 'turnRange'); bind('setTrim', 'oTrim', 'trim');
+['setRange', 'setTrim'].forEach(id => $(id).addEventListener('change', saveProfile));
+$('setTrim').value = S.trim; $('oTrim').textContent = S.trim; $('setRange').value = S.turnRange; $('oRange').textContent = S.turnRange;
+$('setAutoC').onchange = e => { S.autoC = e.target.checked; S.bias = 0; syncPause(); }; bind('setDead', 'oDead', 'dead'); bind('setClimb', 'oClimb', 'volSens'); bind('setVDead', 'oVDead', 'vDead');
+$('setInv').onchange = e => { S.invert = e.target.checked; layoutStrip(); };
+$('setComp').onchange = e => { S.comp = e.target.checked; syncPause(); };
+$('setSound').checked = SFX.on; $('setSound').onchange = e => setSound(e.target.checked);
+$('setGuide').checked = SFX.guide; $('setGuide').onchange = e => { SFX.guide = e.target.checked; store.set('guide2', SFX.guide); };
+$('setClimb').value = S.volSens; $('oClimb').textContent = S.volSens;
+$('setClimb').addEventListener('change', saveProfile);
+$('setAutoLv').onchange = e => { S.autoLv = e.target.checked; S.lvAdj = 0; syncPause(); };
+$('setLearn').checked = S.learn; $('setLearn').onchange = e => { S.learn = e.target.checked; saveProfile(); };
+$('setTricks').onchange = e => { S.tricks = e.target.checked; showHud(true); };
+
+/* ---------------- main loop ---------------- */
+let last = performance.now(), idleYaw = 0;
+const camPos = new THREE.Vector3(0, 70, 20);
+const UP5 = new THREE.Vector3(0, 5, 0);
+const PERF = { t0: performance.now(), n: 0 };
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  // adaptive resolution: if flight drops below ~40 fps, render fewer pixels
+  if (phase === 'fly') { PERF.n++; if (now - PERF.t0 > 2000) { const fps = PERF.n * 1000 / (now - PERF.t0); if (fps < 40 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); resize(); } PERF.t0 = now; PERF.n = 0; } }
+  else { PERF.t0 = now; PERF.n = 0; }
+  if (S.mode === 'mic' && (phase === 'calib' || phase === 'fly' || phase === 'check')) analyze(now);
+  if (phase === 'calib') calibTick(now);
+  if (phase === 'check') checkTick(now);
+
+  if (phase === 'fly') {
+    controls(now, dt); physics(dt); updateRings(dt); updateShots(dt, now);
+    if (run.type === 'free' && !run.ended) { const before = Math.ceil(run.timeLeft); run.timeLeft -= dt; if (run.timeLeft <= 5 && Math.ceil(run.timeLeft) < before) sfx.beep(); if (run.timeLeft <= 0) { run.timeLeft = 0; endRun(); } }
+  } else if (phase !== 'pause') {
+    idleYaw += dt * 0.12; P.yaw = idleYaw; P.vy = 0; P.turn = 0.3;
+    P.pos.addScaledVector(fwdOf(P.yaw), 30 * dt); P.pos.y = 70 + Math.sin(now / 1500) * 6;
+    plane.position.copy(P.pos); plane.rotation.set(0.05, P.yaw, -0.25);
+    plane.getObjectByName('prop').rotation.z += dt * 50;
+  }
+  updateBursts(dt);
+  sfxUpdate();
+  wrap(islands, WRAP_I, P.pos); wrap(clouds, WRAP_C, P.pos);
+  water.position.set(P.pos.x, 0, P.pos.z);
+  waterTex.offset.set(P.pos.x / TILE, -P.pos.z / TILE);
+
+  const want = v3.copy(P.pos).addScaledVector(fwdOf(P.yaw), -16).add(UP5);
+  camPos.lerp(want, Math.min(1, dt * 3));
+  camera.position.copy(camPos);
+  if (shakeAmt > 0.01) { camera.position.x += (Math.random() - 0.5) * shakeAmt; camera.position.y += (Math.random() - 0.5) * shakeAmt; shakeAmt *= Math.pow(0.02, dt); }
+  const baseFov = camera.aspect < 1 ? Math.min(88, 62 * Math.sqrt(1 / camera.aspect)) : 62; // portrait phones get a wider view
+  const fov = baseFov + (P.speed - 18) * 0.2; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+  camera.lookAt(P.pos.clone().addScaledVector(fwdOf(P.yaw), 12));
+  renderer.render(scene, camera);
+  if (phase === 'fly') hud();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; } };
+})();
+</script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
+</body>
+</html>
