@@ -1,6 +1,6 @@
 /* Flight Singulator service worker: network first, cache as fallback.
  * Online players always get the live files; offline, the game runs from the last good copy. */
-const CACHE = 'singulator-v1';
+const CACHE = 'singulator-v2';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/vendor/three.min.js', '/icons/icon-192.png', '/icons/icon-512.png', '/privacy.html'];
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(CACHE);

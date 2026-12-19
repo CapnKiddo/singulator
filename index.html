@@ -81,6 +81,17 @@ p{margin:0;line-height:1.55;color:var(--dim);max-width:62ch}
 table{border-collapse:collapse;width:100%}
 td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:top;line-height:1.45}
 td:first-child{font-family:var(--display);font-weight:700;color:var(--accent);white-space:nowrap;width:1%;padding-right:16px}
+.lede{font-family:var(--display);font-size:22px;color:var(--ink)}
+.howto{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.howto div{border:1px solid var(--line);border-radius:8px;padding:10px 4px;text-align:center;display:flex;flex-direction:column;gap:4px}
+.howto b{font-family:var(--display);font-size:20px;color:var(--accent)}
+.howto span{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+button.go.big{font-size:22px;padding:18px 24px}
+details.more{display:flex;flex-direction:column;gap:14px}
+details.more summary{cursor:pointer;font:700 13px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+details.more[open] summary{margin-bottom:12px}
+details.more .mode{margin-top:12px}
+@media (max-width:520px){.howto{grid-template-columns:repeat(3,1fr)}h1{font-size:40px}}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .mode{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid var(--line);border-radius:8px}
 .mode p{font-size:13px}
@@ -211,32 +222,34 @@ input[type=checkbox]{justify-self:start;accent-color:var(--accent);width:18px;he
 <div id="intro" class="overlay">
   <div class="card">
     <h1>Flight <em>Singulator</em></h1>
-    <p>Fly a plane with your voice. Volume controls altitude: sing at your normal volume to fly level, louder to climb, and softer to sink. Go silent and you glide down.</p>
-    <table>
-      <tr><td>“Shhhh”</td><td>Airbrake: slow down and hold your altitude.</td></tr>
-      <tr><td>Vibrato</td><td>Wobble your note to do a barrel roll.</td></tr>
-      <tr><td>“Pew!”</td><td>Short, sharp syllables fire at balloons. “Pa,” “ta,” and “pow” work too.</td></tr>
-    </table>
-    <h3>Choose how you steer</h3>
-    <div class="modes">
-      <div class="mode">
-        <span class="tag rec">Recommended</span>
-        <h2>Vowels</h2>
-        <p>“Ooo” banks left, “aah” flies straight, “eee” banks right. Your pitch stays free for singing the melody courses.</p>
-        <button class="go" id="btnVowel">Fly with vowels</button>
-      </div>
+    <p class="lede">Fly a plane with your voice.</p>
+    <div class="howto">
+      <div><b>ooo</b><span>◀ left</span></div>
+      <div><b>aah</b><span>straight</span></div>
+      <div><b>eee</b><span>right ▶</span></div>
+      <div><b>louder</b><span>▲ climb</span></div>
+      <div><b>pew!</b><span>fire</span></div>
+    </div>
+    <button class="go big" id="btnVowel">Start flying</button>
+    <p class="tip">The game learns your voice in about a minute. Use a quiet room. It stays silent except for your shots and crashes.</p>
+    <p class="tip" id="mobileTip" hidden>On a phone, hold it about a forearm’s length from your mouth and keep that distance while you calibrate and fly. Sideways gives the widest view.</p>
+    <p id="micErr" class="tip warn" hidden></p>
+    <details class="more">
+      <summary>More ways to play</summary>
+      <table>
+        <tr><td>“Shhhh”</td><td>Airbrake: slow down and hold your altitude.</td></tr>
+        <tr><td>Vibrato</td><td>Wobble your note to do a barrel roll.</td></tr>
+        <tr><td>“Pew!”</td><td>Short, sharp syllables fire at balloons. “Pa,” “ta,” and “pow” work too.</td></tr>
+        <tr><td>Altitude</td><td>Sing at your normal volume to fly level, louder to climb, softer to sink. Go silent and you glide down.</td></tr>
+      </table>
       <div class="mode">
         <span class="tag hard">Harder</span>
-        <h2>Pitch</h2>
-        <p>Sing above your comfortable note to turn right and below it to turn left, with loudness correction. Melody courses are harder in this mode.</p>
-        <button class="go" id="btnPitch">Fly with pitch</button>
+        <h2>Pitch steering</h2>
+        <p>Sing above your comfortable note to turn right and below it to turn left. Melody courses are harder in this mode.</p>
+        <div class="btns"><button class="go alt" id="btnPitch">Fly with pitch</button><button class="go alt small" id="btnKb">Test with keyboard instead</button></div>
       </div>
-    </div>
-    <p class="tip">Use a quiet room. The game stays silent except for your shots and crashes.</p>
-    <p class="tip" id="mobileTip" hidden>On a phone, hold it at a steady distance from your mouth, about a forearm’s length. Keep the same distance when you calibrate and when you fly. Sideways gives the widest view.</p>
-    <div class="btns"><button class="go alt small" id="btnKb">Test with keyboard instead</button></div>
-    <p id="micErr" class="tip warn" hidden></p>
-    <p class="tip">Your voice never leaves your device: the game listens in real time and records nothing. <a href="/privacy.html" style="color:var(--cool)">Privacy policy</a></p>
+    </details>
+    <p class="tip">Your voice never leaves your device. The game listens in real time and records nothing unless you turn on replay clips. <a href="/privacy.html" style="color:var(--cool)">Privacy policy</a></p>
   </div>
 </div>
 
@@ -303,7 +316,8 @@ input[type=checkbox]{justify-self:start;accent-color:var(--accent);width:18px;he
     <div class="bigStars stars" id="resStars"></div>
     <div class="newBest" id="resBest" hidden>NEW BEST</div>
     <div class="resGrid" id="resGrid"></div>
-    <div class="btns"><button class="go" id="rRetry">Fly again</button><button class="go alt" id="rMenu">Hangar</button></div>
+    <div class="btns"><button class="go" id="rRetry">Fly again</button><button class="go alt" id="rClip" hidden>Share replay</button><button class="go alt" id="rShare">Share score</button><button class="go alt" id="rMenu">Hangar</button></div>
+    <p class="tip" id="rClipTip" hidden>Want a video of your next flight to share? Replay clips record the game and your voice on this device only. Nothing is uploaded unless you share it. <button class="go alt small" id="rClipOn" style="margin-top:8px">Turn on replay clips</button></p>
   </div>
 </div>
 
@@ -317,6 +331,7 @@ input[type=checkbox]{justify-self:start;accent-color:var(--accent);width:18px;he
       <div class="set"><label for="setAutoLv">Auto-level</label><input id="setAutoLv" type="checkbox" checked><output id="oLv"></output></div>
       <div class="set"><label for="setInv">Swap left and right</label><input id="setInv" type="checkbox"><output></output></div>
       <div class="set"><label for="setSound">Sound · M</label><input id="setSound" type="checkbox" checked><output></output></div>
+      <div class="set"><label for="setClips">Replay clips (your voice + game, kept on this device)</label><input id="setClips" type="checkbox"><output></output></div>
       <div class="set"><label for="setGuide">Guide tones (courses)</label><input id="setGuide" type="checkbox"><output></output></div>
       <div class="set"><label for="setLearn">Keep learning my voice</label><input id="setLearn" type="checkbox" checked><output></output></div>
       <div class="set"><label for="setTricks">Voice tricks</label><input id="setTricks" type="checkbox" checked><output></output></div>
@@ -386,13 +401,13 @@ const SONGS = [
 const FREE_SECONDS = 90;
 
 /* ---------------- audio analysis ---------------- */
-let actx, analyser, tbuf, fbuf, sr;
+let actx, analyser, tbuf, fbuf, sr, micStream = null;
 const A = { db: -100, dbS: -100, voiced: false, freq: 0, semisS: 0, lastVoiced: -1e9, lastShh: -1e9, hist: [], flat: 0,
             env: null, envS: null, w: { ooo: 0, aah: 1, eee: 0 }, vturnS: 0,
             recent: [], vib: [], vibHits: 0, lastLoud: -1e9, burst: null, dbHist: [] };
 
 async function initMic() {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const stream = micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   actx = new (window.AudioContext || window.webkitAudioContext)();
   await actx.resume();
   sr = actx.sampleRate;
@@ -607,6 +622,101 @@ function sfxUpdate() {
 }
 function setSound(on) { SFX.on = on; store.set('sound', on); $('setSound').checked = on; if (SFX.master) SFX.master.gain.setTargetAtTime(on ? 0.8 : 0, SFX.ctx.currentTime, 0.05); }
 
+/* ---------------- replay clips (opt-in; kept in memory on this device until shared) ---------------- */
+const CLIP = { on: store.get('clips', false), rec: null, blob: null, mime: '', cv: null, g: null, vtrack: null, dest: null, micHooked: false, flash: null };
+const CLIP_OK = !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
+function clipMime() {
+  for (const m of ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,opus', 'video/mp4;codecs=avc1,opus', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'])
+    try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (e) {}
+  return '';
+}
+function clipDiscard() {
+  const r = CLIP.rec; CLIP.rec = null; CLIP.blob = null;
+  if (r) { r.onstop = null; try { if (r.state !== 'inactive') r.stop(); } catch (e) {} }
+  if (CLIP.vtrack) { CLIP.vtrack.stop(); CLIP.vtrack = null; }
+}
+function clipStart() {
+  clipDiscard();
+  if (!CLIP.on || !CLIP_OK) return;
+  try {
+    const src = $('gl'), k = Math.min(1, 1280 / Math.max(src.width, src.height));
+    if (!CLIP.cv) { CLIP.cv = document.createElement('canvas'); CLIP.g = CLIP.cv.getContext('2d'); }
+    CLIP.cv.width = Math.max(2, Math.round(src.width * k / 2) * 2); CLIP.cv.height = Math.max(2, Math.round(src.height * k / 2) * 2);
+    const st = CLIP.cv.captureStream(30); CLIP.vtrack = st.getVideoTracks()[0];
+    if (SFX.ctx) {
+      if (!CLIP.dest) { CLIP.dest = SFX.ctx.createMediaStreamDestination(); SFX.master.connect(CLIP.dest); }
+      if (micStream && !CLIP.micHooked) { SFX.ctx.createMediaStreamSource(micStream).connect(CLIP.dest); CLIP.micHooked = true; } // to the clip only, never the speakers
+      CLIP.dest.stream.getAudioTracks().forEach(t => st.addTrack(t));
+    }
+    CLIP.mime = clipMime();
+    const opts = { videoBitsPerSecond: 2500000 }; if (CLIP.mime) opts.mimeType = CLIP.mime;
+    const rec = new MediaRecorder(st, opts), chunks = [];
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.chunks = chunks; rec.start(1000); CLIP.rec = rec;
+  } catch (e) { clipDiscard(); }
+}
+function clipStop() {
+  return new Promise(res => {
+    const r = CLIP.rec;
+    if (!r || r.state === 'inactive') return res();
+    r.onstop = () => {
+      if (CLIP.rec === r) { CLIP.blob = r.chunks.length ? new Blob(r.chunks, { type: (r.mimeType || CLIP.mime || 'video/webm').split(';')[0] }) : null; CLIP.rec = null; }
+      if (CLIP.vtrack) { CLIP.vtrack.stop(); CLIP.vtrack = null; }
+      res();
+    };
+    try { r.stop(); } catch (e) { res(); }
+  });
+}
+function clipPause(p) { const r = CLIP.rec; try { if (r && p && r.state === 'recording') r.pause(); else if (r && !p && r.state === 'paused') r.resume(); } catch (e) {} }
+function clipFlash(txt, color) { CLIP.flash = { txt, color, t: performance.now() }; }
+// Draw the 3D view plus captions of what the player is saying, so a viewer gets the joke with the sound off
+function clipFrame(now) {
+  const r = CLIP.rec; if (!r || r.state !== 'recording') return;
+  const g = CLIP.g, W = CLIP.cv.width, H = CLIP.cv.height, u = Math.max(W, H) / 1280;
+  g.drawImage($('gl'), 0, 0, W, H);
+  g.textBaseline = 'alphabetic'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 10 * u;
+  const font = (px, w = 700) => `${w} ${Math.round(px * u)}px "Chakra Petch", system-ui, sans-serif`;
+  g.fillStyle = '#f3efe6'; g.textAlign = 'left'; g.font = font(44); g.fillText(String(G.score || 0), 28 * u, 64 * u);
+  g.font = font(16, 500); g.fillStyle = '#aab2c8'; g.fillText('SCORE', 30 * u, 88 * u);
+  // live voice caption
+  if (S.mode === 'mic' && now - A.lastVoiced < 150) {
+    let txt = '', col = '#ffb347';
+    if (S.steer === 'vowel' && A.cls) txt = A.cls === 'ooo' ? '◀ OOO' : A.cls === 'eee' ? 'EEE ▶' : 'AAH';
+    else if (S.steer === 'pitch') { txt = P.turn < -0.15 ? '◀ ♪' : P.turn > 0.15 ? '♪ ▶' : '♪'; }
+    if (P.vy > 2) { txt += '  ▲'; col = '#6fd3ff'; }
+    if (txt) { g.textAlign = 'center'; g.font = font(64); g.fillStyle = col; g.fillText(txt, W / 2, H - 90 * u); }
+  }
+  // trick / shot flashes
+  const f = CLIP.flash;
+  if (f && now - f.t < 600) { g.globalAlpha = 1 - (now - f.t) / 600; g.textAlign = 'center'; g.font = font(80); g.fillStyle = f.color; g.fillText(f.txt, W / 2, H * 0.32); g.globalAlpha = 1; }
+  // watermark
+  g.textAlign = 'right'; g.font = font(26); g.fillStyle = '#f3efe6'; g.fillText('FLIGHT SINGULATOR', W - 28 * u, H - 54 * u);
+  g.font = font(20, 500); g.fillStyle = '#ffb347'; g.fillText('singulator.co · fly with your voice', W - 28 * u, H - 26 * u);
+  g.shadowBlur = 0;
+}
+function shareText() {
+  if (!run) return 'Fly a plane with your voice in Flight Singulator.';
+  const course = run.type === 'course', stars = course ? (run.lastStars != null ? '★'.repeat(run.lastStars) + '☆'.repeat(3 - run.lastStars) + ' ' : '') : '';
+  return course ? `I flew “${run.song.name}” with just my voice in Flight Singulator: ${stars}${G.score} points. Can you beat it?`
+                : `I scored ${G.score} in Flight Singulator, flying a plane with just my voice. Can you beat it?`;
+}
+async function shareClip() {
+  const b = CLIP.blob; if (!b) return;
+  const file = new File([b], `flight-singulator.${b.type.includes('mp4') ? 'mp4' : 'webm'}`, { type: b.type });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: shareText() + ' https://singulator.co' }); return; } }
+  catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'), url = URL.createObjectURL(file);
+  a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 15000);
+  toast2('Replay saved to your downloads', 'var(--good)');
+}
+async function shareScore() {
+  const text = shareText();
+  try { if (navigator.share) { await navigator.share({ text, url: 'https://singulator.co' }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text + ' https://singulator.co'); toast2('Copied, paste it anywhere', 'var(--good)'); } catch (e) {}
+}
+function setClips(on) { CLIP.on = on; store.set('clips', on); $('setClips').checked = on; if (!on) clipDiscard(); }
+
 /* ---------------- three.js world ---------------- */
 const IS_TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const IS_MOBILE = IS_TOUCH && Math.min(screen.width, screen.height) < 820;
@@ -787,7 +897,7 @@ function controls(now, dt) {
 function startRoll(now) {
   if (P.rollT >= 0 || now - P.lastRoll < 1500) return;
   P.rollT = 0; P.lastRoll = now; P.rollDir = P.turn < -0.1 ? -1 : 1;
-  G.tricks++; G.score += 50; toast2('Barrel roll +50', 'var(--gold)'); sfx.roll();
+  G.tricks++; G.score += 50; toast2('Barrel roll +50', 'var(--gold)'); sfx.roll(); clipFlash('BARREL ROLL!', '#ffd84d');
 }
 const EASE = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
@@ -822,7 +932,7 @@ function fire(now) {
   const m = new THREE.Mesh(shotGeo, shotMat); m.position.copy(P.pos).addScaledVector(dir, 5); scene.add(m);
   shots.push({ m, v: dir.multiplyScalar(P.speed + 150), life: 1.6 });
   $('fire').classList.add('on'); setTimeout(() => $('fire').classList.remove('on'), 150);
-  sfx.pew();
+  sfx.pew(); clipFlash('PEW!', '#ff6b6b');
 }
 function makeBalloon(pos) {
   const g = new THREE.Group(), col = BAL_COLORS[Math.floor(Math.random() * BAL_COLORS.length)];
@@ -1323,7 +1433,7 @@ const bests = store.get('bests', {});
 const starStr = n => '★'.repeat(n) + `<span class="off">${'★'.repeat(3 - n)}</span>`;
 function hideOverlays() { ['intro', 'calib', 'check', 'menu', 'results', 'pause'].forEach(id => $(id).hidden = true); }
 function showMenu() {
-  phase = 'menu'; showHud(false); hideOverlays(); clearWorld();
+  phase = 'menu'; showHud(false); hideOverlays(); clearWorld(); clipDiscard();
   $('menu').hidden = false;
   const mic = S.mode === 'mic';
   $('menuSteer').textContent = !mic ? 'Keyboard mode' : S.steer === 'vowel' ? 'Vowel steering' : 'Pitch steering';
@@ -1355,7 +1465,7 @@ function startRun(id) {
   P.vy = 0; P.turn = 0; P.speed = 38; P.rollT = -1; P.pos.y = 70;
   run = id === 'free' ? { type: 'free', id, timeLeft: FREE_SECONDS, ended: false } : { type: 'course', id, song: SONGS.find(s => s.id === id), ended: false };
   if (run.type === 'free') buildFree(); else buildCourse(run.song);
-  phase = 'fly'; layoutStrip(); showHud(true); syncPause();
+  phase = 'fly'; layoutStrip(); showHud(true); syncPause(); clipStart();
   toast(run.type === 'free' ? 'Go!' : run.song.name, 'var(--ink)');
 }
 function endRun() {
@@ -1367,7 +1477,7 @@ function showResults() {
   phase = 'results'; showHud(false);
   const course = run.type === 'course', n = course ? run.song.notes.length : 0;
   const frac = course ? G.hit / n : 0;
-  const stars = course ? (frac >= 1 ? 3 : frac >= 0.8 ? 2 : frac >= 0.5 ? 1 : 0) : 0;
+  const stars = course ? (frac >= 1 ? 3 : frac >= 0.8 ? 2 : frac >= 0.5 ? 1 : 0) : 0; run.lastStars = course ? stars : null;
   const prev = bests[run.id];
   const isBest = !prev || G.score > prev.score;
   if (isBest) { bests[run.id] = { score: G.score, stars: Math.max(stars, prev ? prev.stars || 0 : 0), tune: Math.max(G.tune, prev ? prev.tune || 0 : 0) }; }
@@ -1383,9 +1493,13 @@ function showResults() {
   cells.push(['Balloons', G.pops], ['Barrel rolls', G.tricks], ['Splashes', G.crashes]);
   $('resGrid').innerHTML = cells.map(([k, v]) => `<div class="res"><b>${v}</b><span>${k}</span></div>`).join('');
   $('results').hidden = false;
+  $('rClip').hidden = true; $('rClip').textContent = 'Share replay'; $('rClipTip').hidden = CLIP.on || !CLIP_OK;
+  if (CLIP.rec) { $('rClip').hidden = false; $('rClip').disabled = true; $('rClip').textContent = 'Saving replay…'; }
+  clipStop().then(() => { if (phase !== 'results') return; $('rClip').disabled = false; $('rClip').textContent = 'Share replay'; $('rClip').hidden = !CLIP.blob; });
 }
 $('rRetry').onclick = () => startRun(run.id);
 $('rMenu').onclick = showMenu;
+$('rClip').onclick = shareClip; $('rShare').onclick = shareScore; $('rClipOn').onclick = () => { setClips(true); $('rClipTip').hidden = true; toast2('Replay clips on for your next flight', 'var(--good)'); };
 
 function syncPause() {
   const mic = S.mode === 'mic';
@@ -1401,8 +1515,8 @@ function syncPause() {
   $('calInfo').textContent = info;
 }
 function togglePause() {
-  if (phase === 'fly') { phase = 'pause'; syncPause(); $('pause').hidden = false; }
-  else if (phase === 'pause') { phase = 'fly'; $('pause').hidden = true; layoutStrip(); showHud(true); }
+  if (phase === 'fly') { phase = 'pause'; syncPause(); $('pause').hidden = false; clipPause(true); }
+  else if (phase === 'pause') { phase = 'fly'; $('pause').hidden = true; layoutStrip(); showHud(true); clipPause(false); }
 }
 $('pauseBtn').onclick = togglePause;
 $('btnResume').onclick = togglePause;
@@ -1451,6 +1565,7 @@ $('setAutoC').onchange = e => { S.autoC = e.target.checked; S.bias = 0; syncPaus
 $('setInv').onchange = e => { S.invert = e.target.checked; layoutStrip(); };
 $('setComp').onchange = e => { S.comp = e.target.checked; syncPause(); };
 $('setSound').checked = SFX.on; $('setSound').onchange = e => setSound(e.target.checked);
+$('setClips').checked = CLIP.on; $('setClips').onchange = e => setClips(e.target.checked); if (!CLIP_OK) $('setClips').closest('.set').hidden = true;
 $('setGuide').checked = SFX.guide; $('setGuide').onchange = e => { SFX.guide = e.target.checked; store.set('guide2', SFX.guide); };
 $('setClimb').value = S.volSens; $('oClimb').textContent = S.volSens;
 $('setClimb').addEventListener('change', saveProfile);
@@ -1495,12 +1610,12 @@ function frame(now) {
   const fov = baseFov + (P.speed - 18) * 0.2; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   camera.lookAt(P.pos.clone().addScaledVector(fwdOf(P.yaw), 12));
   renderer.render(scene, camera);
-  if (phase === 'fly') hud();
+  if (phase === 'fly') { hud(); clipFrame(now); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
-window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; } };
+window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; } };
 })();
 </script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
