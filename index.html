@@ -910,6 +910,41 @@ const SPARK = (() => {
   return new THREE.CanvasTexture(c);
 })();
 
+
+/* ---------------- voice contrail: you can see what you sing ---------------- */
+const TRAIL_N = 260, TRAIL_LIFE = 2.2;
+const trailGeo = new THREE.BufferGeometry(), trailPos = new Float32Array(TRAIL_N * 3), trailCol = new Float32Array(TRAIL_N * 3);
+const trailBase = new Float32Array(TRAIL_N * 3), trailBorn = new Float32Array(TRAIL_N).fill(-1e9);
+trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3)); trailGeo.setAttribute('color', new THREE.BufferAttribute(trailCol, 3));
+const trail = new THREE.Points(trailGeo, new THREE.PointsMaterial({ size: 1.7, vertexColors: true, map: SPARK, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+trail.frustumCulled = false; scene.add(trail);
+let trailHead = 0, trailLast = null;
+const TRAIL_COL = { ooo: new THREE.Color(0x6fd3ff), aah: new THREE.Color(0xffb347), eee: new THREE.Color(0xff6bd6) };
+const tc = new THREE.Color(), trailV = new THREE.Vector3();
+function updateTrail(now) {
+  const t = now / 1000;
+  if (phase === 'fly' && S.mode === 'mic' && now - A.lastVoiced < 120) {
+    if (S.steer === 'vowel' && A.w) { tc.setRGB(0, 0, 0); for (const k of ['ooo', 'aah', 'eee']) tc.r += TRAIL_COL[k].r * (A.w[k] || 0), tc.g += TRAIL_COL[k].g * (A.w[k] || 0), tc.b += TRAIL_COL[k].b * (A.w[k] || 0); }
+    else tc.setHSL((1.08 + clamp(P.turn || 0, -1, 1) * 0.25) % 1, 0.9, 0.62);
+    const k = clamp((A.dbS - S.floorDb) / Math.max(6, (S.refDb || -30) - S.floorDb), 0.25, 1.3);
+    trailV.copy(P.pos).addScaledVector(fwdOf(P.yaw), -2.6); trailV.y -= 0.4;
+    // on slow frames, fill the gap from the last point so the trail stays continuous
+    const steps = trailLast && t - trailLast.t < 0.2 ? Math.min(6, Math.max(1, Math.round(trailLast.v.distanceTo(trailV) / 0.9))) : 1;
+    for (let j = 1; j <= steps; j++) {
+      const f = j / steps, i = trailHead; trailHead = (trailHead + 1) % TRAIL_N;
+      const x = steps > 1 ? trailLast.v.x + (trailV.x - trailLast.v.x) * f : trailV.x, y = steps > 1 ? trailLast.v.y + (trailV.y - trailLast.v.y) * f : trailV.y, z = steps > 1 ? trailLast.v.z + (trailV.z - trailLast.v.z) * f : trailV.z;
+      trailPos.set([x, y, z], i * 3); trailBase.set([tc.r * k, tc.g * k, tc.b * k], i * 3); trailBorn[i] = t - (1 - f) * (t - (trailLast ? trailLast.t : t));
+    }
+    trailLast = { v: trailV.clone(), t };
+  } else trailLast = null;
+  for (let i = 0; i < TRAIL_N; i++) {
+    const f = Math.max(0, 1 - (t - trailBorn[i]) / TRAIL_LIFE);
+    trailCol[i * 3] = trailBase[i * 3] * f; trailCol[i * 3 + 1] = trailBase[i * 3 + 1] * f; trailCol[i * 3 + 2] = trailBase[i * 3 + 2] * f;
+  }
+  trailGeo.attributes.position.needsUpdate = trailGeo.attributes.color.needsUpdate = true;
+}
+function clearTrail() { trailBorn.fill(-1e9); }
+
 /* ---------------- snow ---------------- */
 const SNOW_N = IS_MOBILE ? 500 : 900, SNOW_R = 140;
 const snowGeo = new THREE.BufferGeometry(), snowArr = new Float32Array(SNOW_N * 3);
@@ -1747,7 +1782,7 @@ const starStr = n => '★'.repeat(n) + `<span class="off">${'★'.repeat(3 - n)}
 function hideOverlays() { ['intro', 'calib', 'check', 'menu', 'results', 'pause', 'pilots', 'party'].forEach(id => $(id).hidden = true); }
 function showMenu() {
   if (PARTY.on) { endParty(); return; }
-  phase = 'menu'; showHud(false); hideOverlays(); clearWorld(); clipDiscard(); coach(null); clearToasts(); ghost.visible = ghostTag.visible = false; setSky('sunset'); snow.visible = false;
+  phase = 'menu'; showHud(false); hideOverlays(); clearWorld(); clipDiscard(); clearTrail(); coach(null); clearToasts(); ghost.visible = ghostTag.visible = false; setSky('sunset'); snow.visible = false;
   showInstall();
   $('mPilot').textContent = `✈ Pilot: ${PILOTS.active}${PILOTS.names.length > 1 ? ' · switch' : ' · add more'}`;
   $('menu').hidden = false;
@@ -2056,7 +2091,7 @@ function frame(now) {
     plane.position.copy(P.pos); plane.rotation.set(0.05, P.yaw, -0.25);
     plane.getObjectByName('prop').rotation.z += dt * 50;
   }
-  updateBursts(dt); updateSnow(dt, now);
+  updateBursts(dt); updateSnow(dt, now); updateTrail(now);
   sfxUpdate();
   wrap(islands, WRAP_I, P.pos); wrap(clouds, WRAP_C, P.pos);
   water.position.set(P.pos.x, 0, P.pos.z);
