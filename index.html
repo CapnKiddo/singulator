@@ -115,6 +115,18 @@ input[type=checkbox]{justify-self:start;accent-color:var(--accent);width:18px;he
 .group{display:flex;flex-direction:column;gap:10px}
 /* hangar */
 .hangHead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.run.daily{border-color:var(--gold);background:linear-gradient(135deg,rgba(255,216,77,.10),transparent 60%)}
+.run.tut{border-color:var(--cool)}
+.paints{display:flex;flex-wrap:wrap;gap:10px}
+.paint{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 8px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);font:600 12px var(--mono);letter-spacing:.06em;cursor:pointer}
+.paint i{width:22px;height:22px;border-radius:50%;display:block;border:2px solid rgba(255,255,255,.25)}
+.paint.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.paint:disabled{opacity:.45;cursor:default}
+.resNote{font-size:13px;color:var(--dim)}
+.unlock{font-family:var(--display);font-weight:700;color:var(--gold);letter-spacing:.06em}
+#coach{left:50%;bottom:calc(132px + env(safe-area-inset-bottom,0px));width:max-content;max-width:min(460px,calc(100vw - 32px));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--panel);border:1px solid var(--cool);border-radius:10px;padding:10px 16px;max-width:calc(100vw - 32px);text-align:center}
+#coach span{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--cool)}
+#coach b{font-family:var(--display);font-size:19px;line-height:1.25}
 .runs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
 .run{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:inherit}
 .run:hover,.run:focus-visible{border-color:var(--accent);outline:none}
@@ -160,6 +172,8 @@ input[type=checkbox]{justify-self:start;accent-color:var(--accent);width:18px;he
   button.go{padding:13px 16px}
 }
 @media (max-height:500px){
+  #coach{bottom:calc(56px + env(safe-area-inset-bottom,0px))}
+  #coach b{font-size:16px}
   #vol{top:calc(56px + env(safe-area-inset-top,0px));transform:none}
   #pitch{bottom:calc(8px + env(safe-area-inset-bottom,0px))}
   .prow #lblL,.prow #lblR{display:none} .prow{justify-content:center}
@@ -208,6 +222,7 @@ input[type=checkbox]{justify-self:start;accent-color:var(--accent);width:18px;he
 </div>
 <div id="sing" class="hud" hidden><span class="lbl">♪ Match the tone</span><span id="singYou">–</span></div>
 <div id="target" class="hud" hidden><div id="tArrow"></div><div id="tBox"></div><div id="tHint"></div></div>
+<div id="coach" class="hud" hidden><span id="coachStep"></span><b id="coachTxt"></b></div>
 <div id="toast" class="hud"></div>
 <div id="toast2" class="hud"></div>
 <div id="touch" hidden>
@@ -301,11 +316,16 @@ input[type=checkbox]{justify-self:start;accent-color:var(--accent);width:18px;he
       <div><h3>Hangar</h3><h2 id="menuSteer">Vowel steering</h2></div>
       <div class="btns"><button class="go alt small" id="mSwitch">Switch steering</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button></div>
     </div>
+    <h3>Daily challenge</h3>
+    <div class="runs" id="dailyList"></div>
     <h3>Free flight</h3>
     <div class="runs" id="freeList"></div>
     <h3>Melody courses</h3>
     <p style="font-size:12px">Each ring is a note of the song. Hum the ring’s note as you fly through for an in-tune bonus. The arrows tell you whether to go higher or lower, and you can switch on guide tones in the pause menu to hear each note. Any octave counts.</p>
     <div class="runs" id="songList"></div>
+    <div class="hangHead"><h3>Paint</h3><h3 id="paintStars" style="color:var(--gold)"></h3></div>
+    <p style="font-size:12px">Earn stars on melody courses and dailies to unlock new paint.</p>
+    <div class="paints" id="paintList"></div>
   </div>
 </div>
 
@@ -316,6 +336,8 @@ input[type=checkbox]{justify-self:start;accent-color:var(--accent);width:18px;he
     <h2 id="resTitle"></h2>
     <div class="bigStars stars" id="resStars"></div>
     <div class="newBest" id="resBest" hidden>NEW BEST</div>
+    <div class="unlock" id="resUnlock" hidden></div>
+    <p class="resNote" id="resNote" hidden></p>
     <div class="resGrid" id="resGrid"></div>
     <div class="btns"><button class="go" id="rRetry">Fly again</button><button class="go alt" id="rClip" hidden>Share replay</button><button class="go alt" id="rShare">Share score</button><button class="go alt" id="rMenu">Hangar</button></div>
     <p class="tip" id="rClipTip" hidden>Want a video of your next flight to share? Replay clips record the game and your voice on this device only. Nothing is uploaded unless you share it. <button class="go alt small" id="rClipOn" style="margin-top:8px">Turn on replay clips</button></p>
@@ -697,6 +719,7 @@ function clipFrame(now) {
 }
 function shareText() {
   if (!run) return 'Fly a plane with your voice in Flight Singulator.';
+  if (run.daily) { const st = run.lastStars || 0; return `Flight Singulator ${run.song.name} ${'★'.repeat(st)}${'☆'.repeat(3 - st)}${run.streak > 1 ? ` 🔥${run.streak}` : ''}\n${G.marks.join('')}\n${G.score} points, flown with just my voice.`; }
   const course = run.type === 'course', stars = course ? (run.lastStars != null ? '★'.repeat(run.lastStars) + '☆'.repeat(3 - run.lastStars) + ' ' : '') : '';
   return course ? `I flew “${run.song.name}” with just my voice in Flight Singulator: ${stars}${G.score} points. Can you beat it?`
                 : `I scored ${G.score} in Flight Singulator, flying a plane with just my voice. Can you beat it?`;
@@ -727,7 +750,8 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: !(IS_MOBI
 renderer.setPixelRatio(pixelRatio);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.5, 5000);
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() {
+  if (typeof coachPos === 'function' && !$('coach').hidden) coachPos(); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 {
   const c = document.createElement('canvas'); c.width = 4; c.height = 256;
@@ -777,9 +801,10 @@ function wrap(list, R, pos) {
 }
 
 const plane = new THREE.Group();
+let planeBody, planeTrim;
 {
-  const body = new THREE.MeshPhongMaterial({ color: 0xf3efe6, shininess: 0, flatShading: true });
-  const trim = new THREE.MeshPhongMaterial({ color: 0xffb347, shininess: 0, flatShading: true });
+  const body = planeBody = new THREE.MeshPhongMaterial({ color: 0xf3efe6, shininess: 0, flatShading: true });
+  const trim = planeTrim = new THREE.MeshPhongMaterial({ color: 0xffb347, shininess: 0, flatShading: true });
   const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.45, 7, 10), body); fus.rotation.x = Math.PI / 2;
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.75, 10, 8), trim); nose.position.z = -3.5;
   const wing = new THREE.Mesh(new THREE.BoxGeometry(11, 0.22, 1.9), body); wing.position.set(0, -0.1, -0.6);
@@ -1043,18 +1068,21 @@ function resolve(ring, hit) {
   ring.mesh.material.color.set(hit ? 0x7ee08a : 0xff6b6b); ring.mesh.material.opacity = 0.9;
   fading.push({ ring, t: 0 });
   if (ring.finish) { burst(ring.pos, 0x7ee08a, 120, 30); sfx.finish(); endRun(); return; }
+  if (run.type === 'tut') { if (hit) { burst(ring.pos, 0xffb347, 60, 18); sfx.ring(880); fovKick = 7; lessonDone(); } else lessonRetry('Missed, try again'); return; }
   G.total++;
   const f = ring.note ? noteFreq(ring.note.semis) : 880;
   if (hit) {
     G.hit++; G.streak++; G.best = Math.max(G.best, G.streak);
     const mult = 1 + Math.floor(G.streak / 3); G.score += 100 * mult;
-    toast(mult > 1 ? `+${100 * mult}  ×${mult}` : '+100', 'var(--good)');
+    toast(mult > 1 ? `+${100 * mult}  ×${mult}` : '+100', 'var(--good)'); fovKick = 5;
+    if (G.streak > 0 && G.streak % 5 === 0) setTimeout(() => toast2(G.streak >= 15 ? `Unstoppable! ${G.streak} in a row` : G.streak >= 10 ? `On fire! ${G.streak} in a row` : `${G.streak} in a row!`, 'var(--gold)'), 250);
+    if (ring.note) G.marks.push('🟩');
     burst(ring.pos, 0xffb347, 40, 16); sfx.ring(ring.note ? f : 880 * (1 + (G.streak % 4) * 0.125));
-  } else { G.streak = 0; toast('Missed', 'var(--bad)'); sfx.miss(); }
+  } else { G.streak = 0; toast('Missed', 'var(--bad)'); sfx.miss(); if (ring.note) G.marks.push('⬛'); }
   if (hit && ring.note && S.mode === 'mic') {
     const s = sungSemis();
     if (s !== null && Math.abs(octFold(s - ring.note.semis)) <= 1) {
-      G.tune++; G.score += 100; toast2('♪ In tune +100', 'var(--gold)'); sfx.tune(f);
+      G.tune++; G.score += 100; toast2('♪ In tune +100', 'var(--gold)'); sfx.tune(f); G.marks[G.marks.length - 1] = '🟨';
       burst(ring.pos, 0xffd84d, 50, 22);
     }
   }
@@ -1080,11 +1108,13 @@ function updateRings(dt) {
   if (tgt && Math.hypot(tgt.pos.x - P.pos.x, tgt.pos.z - P.pos.z) > 650) {
     G.streak = 0;
     if (run.type === 'free') { buildFree(); toast('New course ahead', 'var(--cool)'); }
+    else if (run.type === 'tut') lessonRetry('Let’s try that again');
     else { respawnAt(tgt); toast('Back on course', 'var(--cool)'); }
   }
   rings.forEach((r, i) => {
     r.mesh.material.color.set(r.finish ? 0x7ee08a : i === 0 ? 0xffb347 : 0x6fd3ff);
     r.mesh.material.opacity = i === 0 ? 0.95 : 0.45;
+    r.mesh.scale.setScalar(i === 0 ? 1 + 0.06 * Math.sin(performance.now() / 160) : 1);
     if (r.label) r.label.material.opacity = i === 0 ? 1 : 0.55;
   });
   const nowMs = performance.now();
@@ -1102,7 +1132,104 @@ function crash() {
   G.crashes++; G.streak = 0;
   burst(new THREE.Vector3(P.pos.x, 1, P.pos.z), 0xcfe8ff, 80, 20); sfx.splash(); shake(1.4);
   if (run.type === 'free') { run.timeLeft = Math.max(0, run.timeLeft - 5); P.pos.y = 70; P.vy = 0; buildFree(); toast('Splash! −5 s', 'var(--cool)'); }
+  else if (run.type === 'tut') { P.pos.y = 70; P.vy = 0; run.waiting = false; lessonRetry('Splash! Try again'); }
   else { if (rings[0]) respawnAt(rings[0]); else P.pos.y = 70; toast('Splash! Keep singing', 'var(--cool)'); }
+}
+
+
+/* ---------------- daily challenge ---------------- */
+const DAILY_EPOCH = Date.UTC(2026, 11, 20); // Daily #1
+function localDay() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function dailyNum(day) { const [y, m, d] = day.split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - DAILY_EPOCH) / 864e5) + 1; }
+function seeded(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+// A fresh melody each day from a seeded walk over a singable scale: everyone flies the same course
+function dailySong(day = localDay()) {
+  const r = seeded(hashStr('singulator-daily-' + day)), SC = [0, 2, 4, 5, 7, 9, 12];
+  let idx = 2 + Math.floor(r() * 3); const notes = [], len = 14 + Math.floor(r() * 4);
+  for (let i = 0; i < len; i++) { idx = clamp(idx + [-2, -1, -1, 0, 1, 1, 2][Math.floor(r() * 7)], 0, SC.length - 1); notes.push([SC[idx], r() < 0.22 ? 2 : 1]); }
+  notes[len - 1][1] = 2;
+  const num = dailyNum(day);
+  return { id: 'daily', day, num, name: `Daily #${num}`, diff: 2, weave: 0.24 + r() * 0.18, notes };
+}
+// consecutive days with a finished daily
+function dailyStreakAfter(day) {
+  const d = store.get('dailyStreak', { last: null, n: 0 });
+  if (d.last === day) return d.n;
+  const [y, m, dd] = day.split('-').map(Number), prev = new Date(y, m - 1, dd - 1);
+  const yest = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}-${String(prev.getDate()).padStart(2, '0')}`;
+  const n = d.last === yest ? d.n + 1 : 1; store.set('dailyStreak', { last: day, n }); return n;
+}
+function dailyStreakNow() { const d = store.get('dailyStreak', { last: null, n: 0 }), t = localDay(); if (!d.last) return 0; if (d.last === t) return d.n; const [y, m, dd] = t.split('-').map(Number), p = new Date(y, m - 1, dd - 1); return d.last === `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, '0')}-${String(p.getDate()).padStart(2, '0')}` ? d.n : 0; }
+function untilTomorrow() { const n = new Date(), t = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1), m = Math.max(1, Math.round((t - n) / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; }
+
+/* ---------------- First Flight tutorial ---------------- */
+const LESSONS = [
+  { off: 0,     dy: 0,   mic: 'Sing a steady “aah” and fly through the ring', kb: 'Fly straight through the ring' },
+  { off: 0.55,  dy: 0,   mic: '“Ooo” turns left. Steer into the ring', kb: '◀ turns left. Steer into the ring' },
+  { off: -0.55, dy: 0,   mic: '“Eee” turns right', kb: '▶ turns right' },
+  { off: 0,     dy: 40,  mic: 'Sing louder to climb', kb: '▲ climbs' },
+  { off: 0,     dy: -35, mic: 'Sing softer to sink, or go quiet to glide down', kb: '▼ dives' },
+  { balloon: true,       mic: 'Autopilot on. Say “pew!” to pop the balloon', kb: 'FIRE pops the balloon' }
+];
+function coachPos() { const tb = $('touch').hidden ? 0 : $('touch').getBoundingClientRect().height; $('coach').style.bottom = tb && innerHeight > innerWidth ? (tb + 14) + 'px' : ''; }
+function coach(txt) {
+  if (!txt) { $('coach').hidden = true; return; }
+  $('coach').hidden = false; coachPos(); $('coachStep').textContent = `First flight · ${Math.min(run.lesson + 1, LESSONS.length)} of ${LESSONS.length}`; $('coachTxt').textContent = txt;
+}
+function placeLesson() {
+  clearWorld(); run.waiting = false;
+  const L = LESSONS[run.lesson]; run.hold = !!L.balloon; // autopilot holds height so the shot flies level
+  if (L.balloon) {
+    const b = P.pos.clone().addScaledVector(fwdOf(P.yaw), 170); b.y = clamp(P.pos.y, 30, 150); makeBalloon(b);
+    run.lessonPops = G.pops; run.balloonAt = b;
+  } else {
+    const dir = P.yaw + L.off, pos = P.pos.clone().addScaledVector(fwdOf(dir), 300);
+    pos.y = clamp(P.pos.y + L.dy, 30, 160);
+    rings.push(makeRing(pos, dir, { r: RING_R * 1.5 }));
+  }
+  const kbText = L.kb.replace('FIRE', IS_TOUCH ? 'Tapping FIRE' : 'Space');
+  coach(S.mode === 'mic' ? L.mic : kbText);
+}
+function lessonDone() {
+  if (run.waiting) return;
+  run.waiting = true; run.lesson++;
+  toast(['Nice!', 'Great!', 'Got it!', 'Perfect!', 'Smooth!'][run.lesson % 5], 'var(--good)');
+  if (run.lesson >= LESSONS.length) { coach(null); store.set('tutDone', true); endRun(); return; }
+  const r0 = run; setTimeout(() => { if (run === r0 && !run.ended && (phase === 'fly' || phase === 'pause')) placeLesson(); }, 900);
+}
+function lessonRetry(msg) { if (run.waiting) return; toast(msg, 'var(--cool)'); placeLesson(); }
+function tutTick() {
+  if (run.type !== 'tut' || run.ended || run.waiting) return;
+  const L = LESSONS[run.lesson];
+  if (L.balloon) {
+    if (G.pops > run.lessonPops) lessonDone();
+    else if (!balloons.length || P.pos.distanceTo(run.balloonAt) > 260 && v3.subVectors(run.balloonAt, P.pos).dot(fwdOf(P.yaw)) < 0) lessonRetry('Try again');
+  }
+}
+
+/* ---------------- paint jobs ---------------- */
+const PAINTS = [
+  { id: 'classic', name: 'Classic', need: 0,  body: 0xf3efe6, trim: 0xffb347 },
+  { id: 'sky',     name: 'Sky',     need: 3,  body: 0x6fd3ff, trim: 0xf3efe6 },
+  { id: 'sunset',  name: 'Sunset',  need: 6,  body: 0xff7a59, trim: 0xffd84d },
+  { id: 'mint',    name: 'Mint',    need: 9,  body: 0x7ee08a, trim: 0x23335e },
+  { id: 'night',   name: 'Night',   need: 12, body: 0x2a2f45, trim: 0xff6b6b },
+  { id: 'gold',    name: 'Gold',    need: 18, body: 0xffd84d, trim: 0xf3efe6 }
+];
+const totalStars = () => Object.values(bests).reduce((s, b) => s + (b.stars || 0), 0);
+function applyPaint(id) {
+  const pt = PAINTS.find(x => x.id === id) || PAINTS[0];
+  planeBody.color.setHex(pt.body); planeTrim.color.setHex(pt.trim); store.set('paint', pt.id);
+}
+function paintMenu() {
+  const have = totalStars(), cur = store.get('paint', 'classic');
+  $('paintList').innerHTML = PAINTS.map(pt => {
+    const ok = have >= pt.need, hex = c => '#' + c.toString(16).padStart(6, '0');
+    return `<button class="paint${pt.id === cur ? ' on' : ''}" data-paint="${pt.id}" ${ok ? '' : 'disabled'}><i style="background:linear-gradient(135deg,${hex(pt.body)} 55%,${hex(pt.trim)} 55%)"></i>${ok ? pt.name : `★ ${pt.need}`}</button>`;
+  }).join('');
+  $('paintStars').textContent = `★ ${have}`;
+  document.querySelectorAll('[data-paint]').forEach(b => b.onclick = () => { applyPaint(b.dataset.paint); paintMenu(); });
 }
 
 /* ---------------- HUD ---------------- */
@@ -1132,6 +1259,7 @@ const v3 = new THREE.Vector3();
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 function hud() {
   if (run.type === 'free') { $('sTime').textContent = fmtTime(Math.ceil(run.timeLeft)); $('sTime').classList.toggle('low', run.timeLeft < 10); }
+  else if (run.type === 'tut') $('sTime').textContent = `${Math.min(run.lesson + 1, LESSONS.length)}/${LESSONS.length}`;
   else { const done = run.song.notes.length - rings.filter(r => !r.finish).length; $('sTime').textContent = `${done}/${run.song.notes.length}`; }
   $('sScore').textContent = G.score; $('sStreak').textContent = G.streak;
   $('sRings').textContent = `${G.hit}/${G.total}`; $('sAlt').textContent = Math.round(P.pos.y);
@@ -1200,8 +1328,9 @@ function showHud(on) {
   $('touch').hidden = !(on && touchMode);
   if (on && touchMode) { $('pitch').hidden = true; $('right').hidden = true; }
   $('roll').hidden = $('fire').hidden = !S.tricks;
-  $('sTimeLbl').textContent = run && run.type === 'course' ? 'Notes' : 'Time';
+  $('sTimeLbl').textContent = run && run.type === 'course' ? 'Notes' : run && run.type === 'tut' ? 'Lesson' : 'Time';
   if (!on) { $('target').hidden = true; $('sing').hidden = true; }
+  if (!$('coach').hidden) coachPos();
 }
 
 /* ---------------- calibration ---------------- */
@@ -1427,26 +1556,29 @@ function checkTick(now) {
   $('ckTestTxt').textContent = bad.length ? `Re-record ${bad.map(x => '“' + x + '”').join(' and ')} below, and exaggerate the mouth shape.` : 'All three vowels read clearly. You’re ready to fly.';
 }
 $('ckTest').onclick = () => { Object.assign(TEST, { on: true, seq: ['ooo', 'aah', 'eee'], i: 0, ready: performance.now() + 900, correct: 0, total: 0, res: {} }); $('ckTest').disabled = true; $('ckRes').innerHTML = ''; };
-$('ckFly').onclick = () => showMenu();
+$('ckFly').onclick = () => { if (S.mode === 'mic' && !store.get('tutDone', false)) startRun('tut'); else showMenu(); };
 
 /* ---------------- menus, runs, results ---------------- */
 const bests = store.get('bests', {});
 const starStr = n => '★'.repeat(n) + `<span class="off">${'★'.repeat(3 - n)}</span>`;
 function hideOverlays() { ['intro', 'calib', 'check', 'menu', 'results', 'pause'].forEach(id => $(id).hidden = true); }
 function showMenu() {
-  phase = 'menu'; showHud(false); hideOverlays(); clearWorld(); clipDiscard();
+  phase = 'menu'; showHud(false); hideOverlays(); clearWorld(); clipDiscard(); coach(null);
   $('menu').hidden = false;
   const mic = S.mode === 'mic';
   $('menuSteer').textContent = !mic ? 'Keyboard mode' : S.steer === 'vowel' ? 'Vowel steering' : 'Pitch steering';
   $('mSwitch').hidden = $('mRecal').hidden = $('mCheck').hidden = !mic;
   $('mSwitch').textContent = S.steer === 'vowel' ? 'Switch to pitch' : 'Switch to vowels';
+  const ds = dailySong(), db = bests['daily:' + ds.day];
+  $('dailyList').innerHTML = `<button class="run daily" data-run="daily"><b>${ds.name}</b><span class="diff">A new course every day · ${ds.notes.length} notes${dailyStreakNow() > 1 ? ` · 🔥 ${dailyStreakNow()}-day streak` : ''}</span><div class="meta"><span class="stars">${starStr(db ? db.stars : 0)}</span><span>${db ? `Today ${db.score}` : 'not flown today'}</span></div></button>`;
   const fb = bests.free;
-  $('freeList').innerHTML = `<button class="run free" data-run="free"><b>Free Flight</b><span class="diff">${FREE_SECONDS} seconds · endless rings</span><div class="meta"><span>Best ${fb ? fb.score : '–'}</span><span>Splash costs 5 s</span></div></button>`;
+  $('freeList').innerHTML = `<button class="run tut" data-run="tut"><b>First Flight</b><span class="diff">Learn the controls · 6 quick lessons</span><div class="meta"><span>${store.get('tutDone', false) ? 'Done ✓' : 'Start here'}</span></div></button>` + `<button class="run free" data-run="free"><b>Free Flight</b><span class="diff">${FREE_SECONDS} seconds · endless rings</span><div class="meta"><span>Best ${fb ? fb.score : '–'}</span><span>Splash costs 5 s</span></div></button>`;
   $('songList').innerHTML = SONGS.map(s => {
     const b = bests[s.id];
     return `<button class="run" data-run="${s.id}"><b>${s.name}</b><span class="diff">${'●'.repeat(s.diff)}${'○'.repeat(3 - s.diff)} · ${s.notes.length} notes</span><div class="meta"><span class="stars">${starStr(b ? b.stars : 0)}</span><span>${b ? `${b.score} · ♪${b.tune}/${s.notes.length}` : 'not flown'}</span></div></button>`;
   }).join('');
   document.querySelectorAll('[data-run]').forEach(el => el.onclick = () => startRun(el.dataset.run));
+  paintMenu();
 }
 let wake = null, tipped = false;
 async function keepAwake() {
@@ -1462,12 +1594,16 @@ function startRun(id) {
   if (IS_MOBILE && innerHeight > innerWidth && !tipped) { tipped = true; setTimeout(() => toast2('Tip: turn your phone sideways for a wider view', 'var(--ink)'), 1300); }
   sfxInit(); if (SFX.ctx) SFX.ctx.resume();
   hideOverlays();
-  Object.assign(G, { score: 0, streak: 0, best: 0, hit: 0, total: 0, crashes: 0, tune: 0, pops: 0, tricks: 0, shots: 0 });
+  Object.assign(G, { score: 0, streak: 0, best: 0, hit: 0, total: 0, crashes: 0, tune: 0, pops: 0, tricks: 0, shots: 0, marks: [] });
   P.vy = 0; P.turn = 0; P.speed = 38; P.rollT = -1; P.pos.y = 70;
-  run = id === 'free' ? { type: 'free', id, timeLeft: FREE_SECONDS, ended: false } : { type: 'course', id, song: SONGS.find(s => s.id === id), ended: false };
-  if (run.type === 'free') buildFree(); else buildCourse(run.song);
+  if (id === 'free') run = { type: 'free', id, key: id, timeLeft: FREE_SECONDS, ended: false };
+  else if (id === 'tut') run = { type: 'tut', id, key: id, lesson: 0, ended: false };
+  else if (id === 'daily') { const song = dailySong(); run = { type: 'course', id, key: 'daily:' + song.day, daily: true, song, ended: false }; }
+  else run = { type: 'course', id, key: id, song: SONGS.find(s => s.id === id), ended: false };
+  coach(null);
+  if (run.type === 'free') buildFree(); else if (run.type === 'tut') placeLesson(); else buildCourse(run.song);
   phase = 'fly'; layoutStrip(); showHud(true); syncPause(); clipStart();
-  toast(run.type === 'free' ? 'Go!' : run.song.name, 'var(--ink)');
+  if (run.type !== 'tut') toast(run.type === 'course' ? run.song.name : 'Go!', 'var(--ink)');
 }
 function endRun() {
   if (run.ended) return; run.ended = true;
@@ -1475,16 +1611,29 @@ function endRun() {
 }
 function showResults() {
   if (S.mode === 'mic') saveProfile(); // keep what was learned in flight
-  phase = 'results'; showHud(false);
+  phase = 'results'; showHud(false); coach(null);
+  const tut = run.type === 'tut';
+  $('rRetry').hidden = $('rShare').hidden = tut; $('rMenu').textContent = tut ? 'To the hangar' : 'Hangar'; $('rMenu').classList.toggle('alt', !tut);
+  $('resUnlock').hidden = true; $('resNote').hidden = true;
+  if (tut) {
+    $('resKind').textContent = 'First flight complete'; $('resTitle').textContent = 'You’re a pilot!';
+    $('resStars').innerHTML = starStr(3); $('resStars').hidden = false; $('resBest').hidden = true; $('resGrid').innerHTML = '';
+    $('resNote').hidden = false; $('resNote').textContent = 'Next, try today’s Daily challenge, or Free Flight to chase a high score. Vibrato does a barrel roll and “shhh” is your airbrake.';
+    $('results').hidden = false; $('rClip').hidden = true; $('rClipTip').hidden = true; clipStop(); return;
+  }
+  const starsBefore = totalStars();
   const course = run.type === 'course', n = course ? run.song.notes.length : 0;
   const frac = course ? G.hit / n : 0;
   const stars = course ? (frac >= 1 ? 3 : frac >= 0.8 ? 2 : frac >= 0.5 ? 1 : 0) : 0; run.lastStars = course ? stars : null;
-  const prev = bests[run.id];
+  const prev = bests[run.key];
   const isBest = !prev || G.score > prev.score;
-  if (isBest) { bests[run.id] = { score: G.score, stars: Math.max(stars, prev ? prev.stars || 0 : 0), tune: Math.max(G.tune, prev ? prev.tune || 0 : 0) }; }
+  if (isBest) { bests[run.key] = { score: G.score, stars: Math.max(stars, prev ? prev.stars || 0 : 0), tune: Math.max(G.tune, prev ? prev.tune || 0 : 0) }; }
   else if (course) { prev.stars = Math.max(prev.stars || 0, stars); prev.tune = Math.max(prev.tune || 0, G.tune); }
   store.set('bests', bests);
-  $('resKind').textContent = course ? 'Course complete' : 'Time’s up';
+  $('resKind').textContent = run.daily ? 'Daily challenge' : course ? 'Course complete' : 'Time’s up';
+  const unlocked = PAINTS.filter(pt => pt.need > starsBefore && pt.need <= totalStars());
+  if (unlocked.length) { $('resUnlock').hidden = false; $('resUnlock').textContent = `New paint unlocked: ${unlocked.map(x => x.name).join(', ')}`; }
+  if (run.daily) { run.streak = dailyStreakAfter(run.song.day); $('resNote').hidden = false; $('resNote').innerHTML = `<span style="font-size:18px;letter-spacing:2px">${G.marks.join('')}</span><br>${run.streak > 1 ? `🔥 ${run.streak}-day streak. ` : ''}Next daily course in ${untilTomorrow()}.`; }
   $('resTitle').textContent = course ? run.song.name : 'Free Flight';
   $('resStars').innerHTML = course ? starStr(stars) : '';
   $('resStars').hidden = !course;
@@ -1575,7 +1724,7 @@ $('setLearn').checked = S.learn; $('setLearn').onchange = e => { S.learn = e.tar
 $('setTricks').onchange = e => { S.tricks = e.target.checked; showHud(true); };
 
 /* ---------------- main loop ---------------- */
-let last = performance.now(), idleYaw = 0;
+let last = performance.now(), idleYaw = 0, fovKick = 0;
 const camPos = new THREE.Vector3(0, 70, 20);
 const UP5 = new THREE.Vector3(0, 5, 0);
 const PERF = { t0: performance.now(), n: 0 };
@@ -1589,7 +1738,7 @@ function frame(now) {
   if (phase === 'check') checkTick(now);
 
   if (phase === 'fly') {
-    controls(now, dt); physics(dt); updateRings(dt); updateShots(dt, now);
+    controls(now, dt); if (run.type === 'tut' && run.hold) { P.vy = 0; P.turn *= 0.5; } physics(dt); updateRings(dt); updateShots(dt, now); tutTick();
     if (run.type === 'free' && !run.ended) { const before = Math.ceil(run.timeLeft); run.timeLeft -= dt; if (run.timeLeft <= 5 && Math.ceil(run.timeLeft) < before) sfx.beep(); if (run.timeLeft <= 0) { run.timeLeft = 0; endRun(); } }
   } else if (phase !== 'pause') {
     idleYaw += dt * 0.12; P.yaw = idleYaw; P.vy = 0; P.turn = 0.3;
@@ -1608,15 +1757,17 @@ function frame(now) {
   camera.position.copy(camPos);
   if (shakeAmt > 0.01) { camera.position.x += (Math.random() - 0.5) * shakeAmt; camera.position.y += (Math.random() - 0.5) * shakeAmt; shakeAmt *= Math.pow(0.02, dt); }
   const baseFov = camera.aspect < 1 ? Math.min(88, 62 * Math.sqrt(1 / camera.aspect)) : 62; // portrait phones get a wider view
-  const fov = baseFov + (P.speed - 18) * 0.2; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
+  fovKick *= Math.pow(0.04, dt);
+  const fov = baseFov + (P.speed - 18) * 0.2 + fovKick; if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
   camera.lookAt(P.pos.clone().addScaledVector(fwdOf(P.yaw), 12));
   renderer.render(scene, camera);
   if (phase === 'fly') { hud(); clipFrame(now); }
   requestAnimationFrame(frame);
 }
+applyPaint(store.get('paint', 'classic'));
 requestAnimationFrame(frame);
 
-window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; } };
+window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, get phase() { return phase; } };
 })();
 </script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
