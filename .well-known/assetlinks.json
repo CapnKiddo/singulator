@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "co.singulator.flight",
+      "sha256_cert_fingerprints": [
+        "CB:84:DF:A0:7B:C6:58:E9:EA:A0:58:08:2A:EC:D5:F7:49:96:B0:D7:0E:A1:C4:5C:AC:39:36:C7:11:88:A1:DC"
+      ]
+    }
+  }
+]
