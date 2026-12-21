@@ -9,10 +9,66 @@
   "orientation": "any",
   "background_color": "#0b1020",
   "theme_color": "#0b1020",
-  "categories": ["games", "music", "entertainment"],
+  "categories": [
+    "games",
+    "music",
+    "entertainment"
+  ],
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/fly.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Steer with ooo, aah and eee; your voice leaves a glowing trail"
+    },
+    {
+      "src": "/screenshots/new-year.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Fly Auld Lang Syne into New Year fireworks"
+    },
+    {
+      "src": "/screenshots/hangar.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Daily challenge, party mode, badges and paint jobs"
+    },
+    {
+      "src": "/screenshots/start.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Fly a plane with your voice"
+    },
+    {
+      "src": "/screenshots/fly-wide.jpg",
+      "sizes": "1920x1080",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Sing louder to climb, shape vowels to steer"
+    }
   ]
 }
