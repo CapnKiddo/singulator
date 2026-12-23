@@ -7,7 +7,10 @@
       "namespace": "android_app",
       "package_name": "co.singulator.flight",
       "sha256_cert_fingerprints": [
-        "CB:84:DF:A0:7B:C6:58:E9:EA:A0:58:08:2A:EC:D5:F7:49:96:B0:D7:0E:A1:C4:5C:AC:39:36:C7:11:88:A1:DC"
+        "CB:84:DF:A0:7B:C6:58:E9:EA:A0:58:08:2A:EC:D5:F7:49:96:B0:D7:0E:A1:C4:5C:AC:39:36:C7:11:88:A1:DC",
+        "19:B4:82:38:B9:D7:BD:20:0E:FD:20:2F:F7:91:72:9D:2A:41:67:00:F7:8E:2E:D2:2F:84:C2:22:82:E2:6C:BC",
+        "49:2A:E1:1C:64:2F:0C:4D:CB:C6:B7:49:0D:17:17:91:2D:D6:B0:E7:5B:78:66:8D:53:64:6F:89:AC:C4:07:28",
+        "54:42:13:20:38:0F:88:E4:F9:D2:E2:C8:51:3B:1A:3E:88:C9:F7:84:74:39:1B:C5:4A:DE:7F:31:CC:05:4C:66"
       ]
     }
   }
