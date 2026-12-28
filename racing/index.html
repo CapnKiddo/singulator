@@ -7,6 +7,9 @@
 <title>Racing Singulator</title>
 <meta name="claude:search" content="Racing Singulator is a 3D arcade racing game you drive with your voice: sing louder to go faster, ooo and eee to steer, shhh to drift, pew to fire. Three laps against five rivals on sunset coast, neon city, alpine and daily circuits, low-poly look. Also plays with keyboard or touch. A kart racer, singing game, companion to Flight Singulator.">
 <meta name="description" content="Racing Singulator: drive a race car with your voice. Sing louder to go faster, shape vowels to steer, shhh to drift and pew to fire.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,700;1,700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/shared/ui.css">
@@ -45,6 +48,7 @@
 @media (max-height:520px){#right{top:auto;bottom:calc(var(--sb) + 112px);transform:none;gap:5px}#coach{max-width:calc(100vw - 340px)}#cue{top:10%}.touching #speed{right:calc(var(--sr) + 172px);bottom:var(--sb)}.touching #coach{left:var(--sl);translate:0 0;bottom:auto;top:calc(var(--st) + 58px);align-items:flex-start;text-align:left;max-width:270px}#results .card{width:100%;max-width:none}#order{position:absolute;right:var(--sr);top:var(--st);width:min(320px,42vw);background:var(--panel);border-radius:16px;padding:10px;translate:0 0}#results .bigStars{font-size:44px}}
 @media (max-width:760px),(max-height:520px){#speed span{display:none}}
 </style>
+<style>@view-transition{navigation:auto}</style>
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -122,7 +126,7 @@
         <div class="btns"><button class="go alt" id="btnPitch">Drive with pitch</button></div>
       </div>
     </details>
-    <p class="tip">Your voice never leaves your device. The game listens in real time and records nothing.</p>
+    <p class="tip">Your voice never leaves your device. The game listens in real time and records nothing. <a href="/privacy.html" style="color:var(--cool)">Privacy policy</a></p>
   </div>
 </div>
 
@@ -168,7 +172,7 @@
 
 <!-- Garage -->
 <div id="menu" class="overlay hub" hidden>
-  <header class="hubTop"><div class="brand">Racing <em>Singulator</em></div><div class="hubChips"><span class="starChip" id="paintStars"></span></div></header>
+  <header class="hubTop"><div class="brand">Racing <em>Singulator</em></div><div class="hubChips"><button class="chipBtn" onclick="location.href='/'">All games</button><span class="starChip" id="paintStars"></span></div></header>
   <div class="deck">
     <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="race">Race</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
     <section class="pane" id="pane-race"><div class="rail" id="trackList"></div></section>
@@ -1592,5 +1596,6 @@ requestAnimationFrame(frame);
 if (document.fonts) document.fonts.load('italic 700 60px "Chakra Petch"').then(() => refreshSigns()).catch(() => {});
 })();
 </script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
 </body>
 </html>

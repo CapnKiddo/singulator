@@ -255,4 +255,5 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01s!important}}
 @media (max-width:480px){.stat:has(#sAlt){display:none}}
 #calib .card{padding-top:30px}
-@media (max-width:480px){.hubChips{flex-wrap:nowrap}.hubTop .brand{font-size:20px}}
+@media (max-width:480px){.hubTop{flex-wrap:wrap;gap:6px 14px}.hubTop .brand,.chipBtn,.starChip{white-space:nowrap}.hubTop .brand{width:100%}.hubChips{flex-wrap:nowrap}}
+.hubTop .brand{font-size:clamp(26px,3vw,36px);text-shadow:0 2px 12px rgba(var(--deep),.8)}
