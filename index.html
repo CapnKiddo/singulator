@@ -394,7 +394,7 @@ input.txt:focus{outline:2px solid var(--cool);outline-offset:1px}
     <h2>Paused</h2>
     <p class="tip" id="calInfo"></p>
     <div class="group">
-      <div class="set"><label for="setClimb">Volume sensitivity</label><input id="setClimb" type="range" min="0.5" max="2" step="0.05" value="1"><output id="oClimb">1</output></div>
+      <div class="set"><label for="setClimb">Volume sensitivity</label><input id="setClimb" type="range" min="0.5" max="3" step="0.05" value="1"><output id="oClimb">1</output></div>
       <div class="set"><label for="setAutoLv">Auto-level</label><input id="setAutoLv" type="checkbox" checked><output id="oLv"></output></div>
       <div class="set"><label for="setInv">Swap left and right</label><input id="setInv" type="checkbox"><output></output></div>
       <div class="set"><label for="setSound">Sound · M</label><input id="setSound" type="checkbox" checked><output></output></div>
@@ -432,7 +432,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
 const NOTES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const noteName = f => { const m = Math.round(69 + 12 * Math.log2(f / 440)); return NOTES[(m % 12 + 12) % 12] + (Math.floor(m / 12) - 1); };
-const VOWELS = ['ooo', 'aah', 'eee'];
+const VOWELS = ['ooo', 'aah', 'eee'], VOWEL_CAL_VER = 4;
+const VOWEL_TAKES = { ooo: ['ooo', 'oooL'], aah: ['aah', 'soft', 'vloud'], eee: ['eee', 'eeeL'] };
 const store = {
   get(k, d) { try { const v = localStorage.getItem('voxwing.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('voxwing.' + k, JSON.stringify(v)); } catch (e) {} }
@@ -446,9 +447,9 @@ const S = {
   turnRange: 5, dead: 0.7, climb: 3.6, invert: false, tricks: true,
   trim: 0, autoC: true, bias: 0, pitchCalVer: 0, low: 0, high: 0,
   soft: -8, loud: 8, volSens: 1, autoLv: true, lvAdj: 0, varV: {}, pvar: null, outlier: 8, vowelCalVer: 0,
-  loudV: {}, pewJump: 10, pewMin: 14, pewDur: 450, learn: true
+  takes: {}, loudV: {}, pewJump: 10, pewMin: 14, pewDur: 450, learn: true
 };
-const PROFILE_KEYS = ['steer', 'cal', 'center', 'refDb', 'floorDb', 'slope', 'T', 'refV', 'tau', 'turnRange', 'trim', 'pitchCalVer', 'low', 'high', 'soft', 'loud', 'varV', 'outlier', 'vowelCalVer', 'volSens', 'loudV', 'pewJump', 'pewMin', 'pewDur', 'learn'];
+const PROFILE_KEYS = ['steer', 'cal', 'center', 'refDb', 'floorDb', 'slope', 'T', 'refV', 'tau', 'turnRange', 'trim', 'pitchCalVer', 'low', 'high', 'soft', 'loud', 'varV', 'outlier', 'vowelCalVer', 'takes', 'volSens', 'loudV', 'pewJump', 'pewMin', 'pewDur', 'learn'];
 const S_DEF = JSON.parse(JSON.stringify(S));
 // Pilots: one saved voice profile per person, so a phone can be shared
 const PILOTS = store.get('pilots', null) || (() => {
@@ -462,7 +463,7 @@ function loadPilot(name) {
   PROFILE_KEYS.forEach(k => { S[k] = def[k]; });
   Object.assign(S, store.get('profile:' + name, {}));
   if (S.cal.pitch && S.pitchCalVer !== 2) S.cal.pitch = false; // older single-note pitch calibration: redo it
-  if (S.cal.vowel && S.vowelCalVer !== 3) S.cal.vowel = false; // older vowel calibration lacks loud ooo/eee + pew takes: redo it
+  if (S.cal.vowel && S.vowelCalVer !== VOWEL_CAL_VER) S.cal.vowel = false; // older calibrations could record the previous vowel into the next step: redo it
   S.steer = S.steer || 'vowel';
   try { A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; A.envS = null; } catch (e) {} // A doesn't exist yet at boot
 }
@@ -543,6 +544,8 @@ function envelope(f0) {
     let m = -Infinity; for (let i = lo; i <= hi; i++) if (fbuf[i] > m) m = fbuf[i];
     hs.push(h * f0); hv.push(isFinite(m) ? m / 10 : -20);
   }
+  // anything 55 dB under the strongest harmonic is room noise or a noise suppressor, not vowel shape
+  const flr = Math.max(...hv) - 5.5; for (let i = 0; i < hv.length; i++) if (hv[i] < flr) hv[i] = flr;
   const out = ENV_PTS.map(p => {
     if (p <= hs[0]) return hv[0];
     if (p >= hs[hs.length - 1]) return hv[hv.length - 1];
@@ -557,13 +560,20 @@ const dist2 = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) { const 
 // Variance-weighted distance: each envelope point counts in proportion to how steady it is across your
 // calibration takes, so the points that really tell your vowels apart dominate. ~1 per point = typical in-class.
 function vdist(env, T) { let s = 0; for (let i = 0; i < env.length; i++) { const d = env[i] - T[i]; s += d * d / S.pvar[i]; } return s / env.length; }
+// Each calibration take (normal, loud, soft) keeps its own shape, and a vowel is as close as its nearest take.
+// Averaging them instead would count the normal-to-loud change as unsteadiness and make vowels look alike.
 function computePvar() {
-  const vs = VOWELS.map(v => S.varV[v]).filter(Boolean);
+  const vs = Object.values(S.takes).map(t => t.v);
   if (!vs.length) { S.pvar = null; return; }
-  S.pvar = vs[0].map((_, i) => vs.reduce((a, v) => a + v[i], 0) / vs.length + 0.03);
+  S.pvar = vs[0].map((_, i) => vs.reduce((a, v) => a + v[i], 0) / vs.length + 0.08); // the floor allows for other pitches than the calibrated one
+}
+function nearestTake(env, v) {
+  let best = null, d = Infinity;
+  for (const k of VOWEL_TAKES[v]) { const t = S.takes[k]; if (!t) continue; const x = vdist(env, t.m); if (x < d) { d = x; best = t; } }
+  return { d, take: best };
 }
 function vowelWeights(env) {
-  const d = VOWELS.map(v => vdist(env, S.T[v])), dm = Math.min(...d);
+  const d = VOWELS.map(v => nearestTake(env, v).d), dm = Math.min(...d);
   if (dm > S.outlier) return null; // not one of your three vowels (a consonant, "mmm", noise): ignore it
   const e = d.map(x => Math.exp(-(x - dm) / S.tau)), s = e.reduce((a, b) => a + b, 0);
   return { ooo: e[0] / s, aah: e[1] / s, eee: e[2] / s };
@@ -609,11 +619,11 @@ function analyze(now) {
     A.env = envelope(p.freq);
     A.envS = (!A.envS || wasGap) ? A.env.slice() : A.envS.map((v, i) => v + (A.env[i] - v) * 0.4);
     A.cls = null; A.clsAt = now;
-    if (S.T.aah && S.T.ooo && S.T.eee && S.pvar) {
+    if (S.takes.aah && S.takes.ooo && S.takes.eee && S.pvar) {
       const w = vowelWeights(A.envS);
       if (w) {
         A.w = w; A.cls = VOWELS.reduce((a, b) => w[a] > w[b] ? a : b);
-        if (S.learn && phase === 'fly' && w[A.cls] > 0.92) { const T = S.T[A.cls]; for (let i = 0; i < T.length; i++) T[i] += (A.envS[i] - T[i]) * 0.0008; }
+        if (S.learn && phase === 'fly' && w[A.cls] > 0.92) { const T = nearestTake(A.envS, A.cls).take.m; for (let i = 0; i < T.length; i++) T[i] += (A.envS[i] - T[i]) * 0.0008; }
         A.vturnS += ((w.eee - w.ooo) - A.vturnS) * 0.3;
       } else A.outAt = now; // hold the current turn
     }
@@ -1008,11 +1018,13 @@ function loudOff() {
   if (S.steer !== 'vowel' || !S.loudV.aah) return S.loud;
   return VOWELS.reduce((s, v) => s + A.w[v] * (S.loudV[v] ?? S.loud), 0);
 }
+// Climbing is the effortful direction: it starts about 1 dB above level flight and reaches full power
+// 2–4 dB above it, however loud your loud take was. (A little louder should always go up.)
+function climbFrom() { return clamp(loudOff() * 0.12, 0.7, 1.1); }
+function climbFull() { const l = loudOff(), a = climbFrom(); return clamp(l * 0.3, a + clamp(l * 0.4, 1, 2), 4); }
 function volToVy(x) {
-  const b = holdBand();
-  // climbing is the effortful direction, so it starts sooner and tops out well before your loudest take
-  const bu = b * 0.6, full = Math.max(bu + 1, 0.55 * loudOff());
-  if (x > bu) return 18 * Math.pow(clamp((x - bu) / (full - bu), 0, 1), 0.7);
+  const b = holdBand(), bu = climbFrom();
+  if (x > bu) return 18 * Math.pow(clamp((x - bu) / (climbFull() - bu), 0, 1), 0.7);
   if (x < -b) return -12 * clamp((-x - b) / Math.max(1, -S.soft - b), 0, 1);
   return 0;
 }
@@ -1041,11 +1053,13 @@ function controls(now, dt) {
     const sounding = A.dbS > S.floorDb + 6;
     const refEff = ref + S.lvAdj;
     C.volX = (A.dbS - refEff) * S.volSens;
-    // auto-level: ONLY while you're inside the hold band (trying to fly level) does the level reference
-    // slowly follow your volume (mic distance, tiring voice). Climbing or diving never moves it.
-    if (S.autoLv && sounding && !C.brake && C.volX > -holdBand() && C.volX < holdBand() * 0.6)
-      S.lvAdj = clamp(S.lvAdj + (A.dbS - refEff) * Math.min(1, dt / 25), -5, 5);
-    C.vyTarget = C.brake ? 0 : sounding ? volToVy(C.volX) : -6;
+    // auto-level: while you're near level flight, the level reference slowly follows your volume (mic distance,
+    // tiring voice, singing quieter than you calibrated). Climbing or a real dive never moves it.
+    if (S.autoLv && sounding && !C.brake && C.volX > -2 * holdBand() && C.volX < climbFrom())
+      // it drops readily as your voice tires but rises slowly and only a little, so it can't eat into your climb
+      S.lvAdj = clamp(S.lvAdj + (A.dbS - refEff) * Math.min(1, dt / (A.dbS < refEff ? 20 : 60)), -6, 1.5);
+    if (sounding) C.soundAt = now;
+    C.vyTarget = C.brake ? 0 : sounding ? volToVy(C.volX) : now - (C.soundAt || 0) < 400 ? 0 : -6; // a quick breath levels off instead of sinking
     if (EV.roll) startRoll(now);
     if (EV.fire) fire(now);
   } else {
@@ -1487,10 +1501,10 @@ function hud() {
 
   if (S.mode === 'mic') {
     const ref = S.steer === 'vowel' ? blendRef() : S.refDb;
-    const r = ref + S.lvAdj, b = holdBand() / S.volSens, lo = r + S.soft / S.volSens - 4, hi = r + S.loud / S.volSens + 4, f = v => clamp((v - lo) / (hi - lo), 0, 1);
+    const r = ref + S.lvAdj, b = holdBand() / S.volSens, lo = r + S.soft / S.volSens - 4, hi = r + (climbFull() + 2) / S.volSens, f = v => clamp((v - lo) / (hi - lo), 0, 1);
     $('volFill').style.height = f(A.dbS) * 100 + '%';
     $('volRef').style.bottom = f(r) * 100 + '%';
-    $('volBand').style.bottom = f(r - b) * 100 + '%'; $('volBand').style.height = (f(r + b * 0.6) - f(r - b)) * 100 + '%';
+    $('volBand').style.bottom = f(r - b) * 100 + '%'; $('volBand').style.height = (f(r + climbFrom() / S.volSens) - f(r - b)) * 100 + '%';
     if (S.steer === 'vowel') {
       const t = S.invert ? -A.vturnS : A.vturnS;
       $('pMark').style.left = (50 + clamp(t, -1, 1) * 50) + '%';
@@ -1570,15 +1584,15 @@ const STEP_INFO = {
 const VBASE = { soft: 'aah', vloud: 'aah', oooL: 'ooo', eeeL: 'eee' };
 const LOUDKEYS = ['vloud', 'oooL', 'eeeL'];
 const STEPS = { vowel: ['quiet', 'aah', 'ooo', 'eee', 'soft', 'vloud', 'oooL', 'eeeL', 'pew'], pitch: ['quiet', 'low', 'high', 'loud', 'pew'] };
-const NEED = { low: 60, high: 60, center: 70, loud: 45, aah: 80, ooo: 80, eee: 80, soft: 45, vloud: 45, oooL: 45, eeeL: 45, pew: 3 };
-const CAL = { list: [], i: 0, t0: 0, readyUntil: 0, frames: [], full: true, single: false, store: {} };
+const NEED = { low: 1000, high: 1000, center: 1200, loud: 800, aah: 1400, ooo: 1400, eee: 1400, soft: 800, vloud: 800, oooL: 800, eeeL: 800 }; // ms of steady voice
+const CAL = { tries: {}, bad: {}, seen: [], redoMsg: '', armed: true, ms: 0, last: 0, list: [], i: 0, t0: 0, readyUntil: 0, frames: [], full: true, single: false };
 
 function startCalib(steer, quick, single) {
   S.steer = steer;
   phase = 'calib'; showHud(false); hideOverlays();
   $('calib').hidden = false;
   CAL.single = !!single; CAL.full = !quick && !single;
-  if (CAL.full) CAL.store = {};
+  CAL.tries = {}; CAL.bad = {}; CAL.redoMsg = ''; CAL.last = 0;
   CAL.list = single ? [single] : quick ? ['quiet'] : STEPS[steer]; CAL.i = 0;
   enterStep(performance.now(), false);
 }
@@ -1587,7 +1601,8 @@ function enterStep(now, withPause) {
   CAL.frames = []; CAL.t0 = now + (withPause ? 900 : 0); CAL.readyUntil = withPause ? now + 900 : 0;
   $('calStep').textContent = CAL.single ? 'Re-recording one step' : CAL.full ? `${S.steer === 'vowel' ? 'Vowel' : 'Pitch'} calibration · step ${CAL.i + 1} of ${CAL.list.length}` : 'Welcome back · using your saved voice';
   $('calTitle').textContent = info.title; $('calText').textContent = info.text;
-  $('calFill').style.width = '0%'; $('calErr').textContent = '';
+  $('calFill').style.width = '0%'; $('calErr').textContent = CAL.redoMsg; CAL.redoMsg = '';
+  CAL.armed = key === 'quiet'; CAL.hushAt = CAL.onAt = 0; CAL.waitAt = now; CAL.ms = 0; CAL.seen = [];
 }
 function finishStep(now) {
   const key = CAL.list[CAL.i], fr = CAL.frames;
@@ -1619,11 +1634,18 @@ function finishStep(now) {
       S.pewDur = clamp(1.8 * median(fr.map(b => b.dur)), 300, 700);
     } else { S.pewJump = 10; S.pewMin = 14; S.pewDur = 450; CAL.warn = 'Didn’t catch your pews. Re-record “Pew” on the check screen.'; }
   } else {
-    CAL.store[key] = fr.map(f => f.env);
-    const mdb = fr.length ? median(fr.map(f => f.db)) : null;
-    if (key === 'soft') S.soft = fr.length >= 15 ? clamp(mdb - S.refV.aah, -20, -2) : -8;
+    const mdb = fr.length ? median(fr.map(f => f.db)) : null, take = takeOf(fr), alike = take && soundsLike(key, take);
+    if (alike && (CAL.tries[key] = (CAL.tries[key] || 0) + 1) <= 2) {
+      const own = VOWEL_OF[key];
+      CAL.redoMsg = `That sounded like your “${alike}.” Let’s try “${own}” again: ${MOUTH[own]}.`;
+      enterStep(now, true); return;
+    }
+    if (key === VOWEL_OF[key]) CAL.bad[key] = !!alike; // don't judge later takes against one we already know is off
+    // a loud or soft take that still sounds like another vowel would only confuse steering, so leave it out
+    if (take && !(alike && key !== VOWEL_OF[key])) S.takes[key] = take; else delete S.takes[key];
+    if (key === 'soft') S.soft = fr.length ? clamp(mdb - S.refV.aah, -20, -2) : -8;
     else if (LOUDKEYS.includes(key)) {
-      const base = VBASE[key], off = fr.length >= 15 ? clamp(mdb - S.refV[base], 2, 20) : 8;
+      const base = VBASE[key], off = clamp(fr.length ? mdb - S.refV[base] : loudest(CAL.seen), 2, 20);
       S.loudV[base] = off; if (key === 'vloud') S.loud = off;
     }
     else {
@@ -1640,40 +1662,72 @@ function finishStep(now) {
   CAL.i++;
   if (CAL.i < CAL.list.length) { enterStep(now, true); return; }
   let warn = CAL.warn || ''; CAL.warn = '';
+  let alikeMsg = '';
   if ((CAL.full || CAL.single) && S.steer === 'vowel') {
-    const dmin = recomputeVowel();
-    if (dmin < 6) warn = 'Two of your vowels sound alike. Exaggerate the mouth shapes, then re-record the one that fails the vowel test.';
+    const c = recomputeVowel();
+    if (c.d < ALIKE) alikeMsg = `Your “${c.a}” and “${c.b}” sound close to each other. Re-record “${c.a === 'aah' ? c.b : c.a}” below: ${MOUTH[c.a === 'aah' ? c.b : c.a]}.`;
   }
   if (CAL.full) {
     S.cal[S.steer] = true;
     if (S.steer === 'pitch') S.pitchCalVer = 2;
-    if (S.steer === 'vowel') S.vowelCalVer = 3;
+    if (S.steer === 'vowel') S.vowelCalVer = VOWEL_CAL_VER;
   }
   A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; S.lvAdj = 0;
   saveProfile();
   if (CAL.full || CAL.single) showCheck(); else showMenu();
   if (warn) toast2(warn, 'var(--bad)');
+  if (alikeMsg) $('ckTestTxt').textContent = alikeMsg;
 }
-// Rebuild vowel templates from every take this session: mean shape, per-point variance, outlier limit
-function recomputeVowel() {
-  const st = CAL.store, sets = { ooo: [...(st.ooo || []), ...(st.oooL || [])], eee: [...(st.eee || []), ...(st.eeeL || [])], aah: [...(st.aah || []), ...(st.soft || []), ...(st.vloud || [])] };
-  for (const v of VOWELS) {
-    const fr = sets[v]; if (!fr || !fr.length) continue;
-    const n = fr[0].length, mean = new Array(n).fill(0), vr = new Array(n).fill(0);
-    fr.forEach(e => e.forEach((x, i) => mean[i] += x / fr.length));
-    fr.forEach(e => e.forEach((x, i) => vr[i] += (x - mean[i]) ** 2 / fr.length));
-    S.T[v] = mean; S.varV[v] = vr;
+const VOWEL_OF = { aah: 'aah', soft: 'aah', vloud: 'aah', ooo: 'ooo', oooL: 'ooo', eee: 'eee', eeeL: 'eee' };
+const MOUTH = { ooo: 'small, round lips, like “moon”', aah: 'jaw dropped wide open, like “father”', eee: 'a wide smile, like “see”' };
+const ALIKE = 4;
+const loudest = a => a.length ? a.slice().sort((x, y) => x - y)[Math.floor(a.length * 0.8)] : 8;
+// One take: its typical shape (median, so a stray frame can't pull it) and how steady each point was
+function takeOf(fr) {
+  if (fr.length < 5) return null;
+  const n = fr[0].env.length, m = [], v = [];
+  for (let i = 0; i < n; i++) {
+    const xs = fr.map(f => f.env[i]), c = median(xs);
+    m.push(c); v.push(Math.min(0.4, xs.reduce((a, x) => a + (x - c) ** 2, 0) / xs.length));
   }
+  return { m, v };
+}
+// Which other vowel, already recorded, does this new take sound like (if any)?
+function soundsLike(key, take) {
+  const own = VOWEL_OF[key], prev = S.takes[key];
+  S.takes[key] = take; computePvar();
+  let hit = null;
+  if (key === own) { for (const v of VOWELS) if (v !== own && S.takes[v] && CAL.done(v) && vdist(take.m, S.takes[v].m) < ALIKE) hit = v; }
+  else if (!CAL.bad[own]) {
+    const mine = S.takes[own] ? vdist(take.m, S.takes[own].m) : 0;
+    for (const v of VOWELS) if (v !== own && !CAL.bad[v] && S.takes[v] && vdist(take.m, S.takes[v].m) < mine) hit = v;
+  }
+  if (prev) S.takes[key] = prev; else delete S.takes[key];
   computePvar();
-  const dmin = Math.min(vdist(S.T.ooo, S.T.aah), vdist(S.T.aah, S.T.eee), vdist(S.T.ooo, S.T.eee));
-  S.tau = Math.max(0.3, 0.2 * dmin);
-  const inClass = [];
-  for (const v of VOWELS) (sets[v] || []).forEach(e => inClass.push(vdist(e, S.T[v])));
-  if (inClass.length) { inClass.sort((a, b) => a - b); S.outlier = Math.max(6, 3 * inClass[Math.floor(inClass.length * 0.95)]); }
-  return dmin;
+  return hit;
+}
+// During a full calibration, only compare with takes recorded this time round
+CAL.done = v => CAL.single || CAL.list.indexOf(v) < CAL.i;
+// Rebuild the steering model from the saved takes. Returns the closest pair of vowels.
+function recomputeVowel() {
+  computePvar();
+  let c = { d: Infinity, a: 'ooo', b: 'aah' };
+  for (const [a, b] of [['ooo', 'aah'], ['aah', 'eee'], ['ooo', 'eee']])
+    for (const i of VOWEL_TAKES[a]) for (const j of VOWEL_TAKES[b]) if (S.takes[i] && S.takes[j]) { const d = vdist(S.takes[i].m, S.takes[j].m); if (d < c.d) c = { d, a, b }; }
+  S.tau = Math.max(0.3, 0.2 * c.d);
+  S.outlier = clamp(0.8 * c.d, 10, 30);
+  for (const v of VOWELS) if (S.takes[v]) { S.T[v] = S.takes[v].m.slice(); S.varV[v] = S.takes[v].v.slice(); }
+  return c;
 }
 function calibTick(now) {
   const key = CAL.list[CAL.i];
+  // Wait for the last sound to end before listening for this one, or the old vowel gets recorded as the new one
+  if (!CAL.armed) {
+    if (A.voiced) CAL.hushAt = 0; else CAL.hushAt = CAL.hushAt || now;
+    if (CAL.hushAt && now - CAL.hushAt > 250 || now - CAL.waitAt > 6000) CAL.armed = true;
+    else if (now >= CAL.readyUntil) { $('calLive').textContent = CAL.hushAt ? 'Get ready…' : 'Stop and take a breath…'; return; }
+    CAL.t0 = Math.max(now, CAL.readyUntil);
+  }
   if (now < CAL.readyUntil) { $('calLive').textContent = 'Get ready…'; return; }
   if (key === 'quiet') {
     CAL.frames.push({ db: A.db });
@@ -1682,16 +1736,22 @@ function calibTick(now) {
     if (p >= 1) finishStep(now);
     return;
   }
+  const step = Math.min(100, now - (CAL.last || now)); CAL.last = now;
   if (key === 'pew') { pewCalTick(now); return; }
-  const ok = A.voiced && (key !== 'loud' || A.db > CAL.lowDb + 3) && (key !== 'soft' || A.db < S.refV.aah - 2) && (!LOUDKEYS.includes(key) || A.db > S.refV[VBASE[key]] + 3);
+  // skip the first moment of every sound, while the mouth and volume settle
+  if (A.voiced) CAL.onAt = CAL.onAt || now; else if (now - A.lastVoiced > 150) CAL.onAt = 0;
+  const settled = CAL.onAt && now - CAL.onAt > 250;
+  if (A.voiced && settled && LOUDKEYS.includes(key)) CAL.seen.push(A.db - S.refV[VBASE[key]]);
+  const ok = A.voiced && settled && (key !== 'loud' || A.db > CAL.lowDb + 3) && (key !== 'soft' || A.db < S.refV.aah - 2) && (!LOUDKEYS.includes(key) || A.db > S.refV[VBASE[key]] + 2);
+  if (ok) CAL.ms += step;
   if (ok) CAL.frames.push({ f: A.freq, db: A.db, env: A.env.slice() });
-  const p = CAL.frames.length / NEED[key]; $('calFill').style.width = clamp(p, 0, 1) * 100 + '%';
+  const p = CAL.ms / NEED[key]; $('calFill').style.width = clamp(p, 0, 1) * 100 + '%';
   if (key === 'loud') {
     const up = A.db - CAL.lowDb;
     $('calLive').textContent = A.voiced ? (up < 3 ? 'Louder…' : `+${up.toFixed(0)} dB louder ✓ keep it going`) : '…listening';
   }
   else if (key === 'soft' || LOUDKEYS.includes(key)) {
-    const d = A.db - S.refV[VBASE[key]], good = key === 'soft' ? d < -2 : d > 3;
+    const d = A.db - S.refV[VBASE[key]], good = key === 'soft' ? d < -2 : d > 2;
     $('calLive').textContent = A.voiced ? (good ? `${d > 0 ? '+' : ''}${d.toFixed(0)} dB ✓ hold it` : key === 'soft' ? 'Softer…' : 'Louder…') : '…listening';
   }
   else $('calLive').textContent = A.voiced ? 'Hearing you ✓ keep holding it' : '…listening';
@@ -1699,7 +1759,7 @@ function calibTick(now) {
   if (now - CAL.t0 > 10000) {
     if (key === 'loud' || key === 'soft' || LOUDKEYS.includes(key)) { finishStep(now); return; }
     $('calErr').textContent = 'Couldn’t lock onto a steady note. Sing a little louder and hold one pitch. Trying again…';
-    CAL.t0 = now; CAL.frames = [];
+    CAL.t0 = now; CAL.frames = []; CAL.ms = 0;
   }
 }
 
@@ -1743,11 +1803,11 @@ function showCheck() {
 }
 function checkTick(now) {
   if (EV.fire) { CK.pews++; $('ckPew').textContent = `💥 Pew heard! (${CK.pews})`; }
-  const ref = S.steer === 'vowel' ? blendRef() : S.refDb, b = holdBand() / S.volSens;
-  const lo = ref + S.soft / S.volSens - 4, hi = ref + loudOff() / S.volSens + 4, pos = v => clamp((v - lo) / (hi - lo), 0, 1) * 100;
+  const ref = S.steer === 'vowel' ? blendRef() : S.refDb, b = holdBand() / S.volSens, bu = climbFrom() / S.volSens;
+  const lo = ref + S.soft / S.volSens - 4, hi = ref + (climbFull() + 2) / S.volSens, pos = v => clamp((v - lo) / (hi - lo), 0, 1) * 100;
   $('zDown').style.left = '0'; $('zDown').style.width = pos(ref - b) + '%';
-  $('zHold').style.left = pos(ref - b) + '%'; $('zHold').style.width = (pos(ref + b * 0.6) - pos(ref - b)) + '%';
-  $('zUp').style.left = pos(ref + b * 0.6) + '%'; $('zUp').style.width = (100 - pos(ref + b * 0.6)) + '%';
+  $('zHold').style.left = pos(ref - b) + '%'; $('zHold').style.width = (pos(ref + bu) - pos(ref - b)) + '%';
+  $('zUp').style.left = pos(ref + bu) + '%'; $('zUp').style.width = (100 - pos(ref + bu)) + '%';
   $('ckVolMk').style.left = pos(A.dbS) + '%';
   const sounding = A.dbS > S.floorDb + 6, vy = volToVy((A.dbS - ref) * S.volSens);
   $('ckVolMk').classList.toggle('off', !sounding);
@@ -1957,7 +2017,7 @@ $('setTricks').onchange = e => { S.tricks = e.target.checked; showHud(true); };
 
 /* ---------------- pilots ---------------- */
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pilotReady = n => { const pr = store.get('profile:' + n, {}); return !!(pr.cal && (pr.cal.vowel && pr.vowelCalVer === 3 || pr.cal.pitch && pr.pitchCalVer === 2)); };
+const pilotReady = n => { const pr = store.get('profile:' + n, {}); return !!(pr.cal && (pr.cal.vowel && pr.vowelCalVer === VOWEL_CAL_VER || pr.cal.pitch && pr.pitchCalVer === 2)); };
 let rmArmed = null;
 function showPilots() {
   hideOverlays(); $('pilots').hidden = false; $('pilotErr').hidden = true; rmArmed = null; renderPilots();
