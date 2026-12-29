@@ -1589,7 +1589,7 @@ const packCar = c => [c.prog, c.d, c.v, c.turn, c.yawOff, Math.max(0, c.spin), c
 function unpack(r, a) { r.net = { prog: a[0], d: clamp(a[1], -WALL, WALL), v: clamp(a[2], 0, 120), turn: clamp(a[3], -1, 1), yaw: clamp(a[4], -2, 2), at: performance.now() }; r.spin = clamp(a[5], 0, 1.3); if (a[6] > 0) r.fin = a[6]; r.boost = a[7] === 1; }
 function followNet(r, dt) { // glide towards where that car should be by now
   const n = r.net; if (!n) return; const age = (performance.now() - n.at) / 1000, k = Math.min(1, dt * 6); if (age > 1.5) n.v *= Math.pow(0.2, dt);
-  if (age > 2 && !r.human) { r.remote = false; r.lane = 0; return; } r.mesh.visible = age < 4; // the host stopped driving the computer cars, so this phone does; a silent friend fades out
+  if (age > 2 && !r.human) { r.remote = false; r.taken = true; r.lane = 0; return; } r.mesh.visible = age < 4; // the host stopped driving the computer cars, so this phone does; a silent friend fades out
   const goal = n.prog + n.v * Math.min(age, 1.5); r.v += (n.v - r.v) * k; r.prog += r.v * dt; const off = goal - r.prog; r.prog += Math.abs(off) > 40 ? off : off * Math.min(1, dt * 5);
   r.d += (n.d - r.d) * k; r.turn += (n.turn - r.turn) * k; r.yawOff += (n.yaw - r.yawOff) * k; if (r.spin > 0) r.spin -= dt; r.mesh.userData.flames.forEach((f, i) => { f.visible = r.boost; if (r.boost) f.scale.set(1.2, 1.2, 1.1 + 0.4 * Math.sin(performance.now() / 21 + i * 2)); });
 }
@@ -1598,7 +1598,7 @@ function netGrid(net) {
   const people = new Map(NET.players.map(p => [p.id, p])); let slot = 0; cars = [player]; rivals.forEach(r => { r.mesh.visible = false; }); player.safe = 0;
   net.grid.forEach((id, i) => {
     const bot = id >= BOT; let c; if (id === NET.id) { c = player; c.id = id; const col = people.get(id) && people.get(id).color; if (col !== undefined && col !== c.color) { c.color = col; c.mesh.userData.paint.color.setHex(col); } }
-    else { if (!bot && !people.has(id)) return; c = rivals[slot++]; const b = RIVALS[id - BOT]; cars.push(c); if (bot) dressCar(c, ...b); else { const p = people.get(id); dressCar(c, NET.nameOf(p.name), p.color, 0xffffff); c.tag = NET.tag(c.name, '#ffffff', 7); c.tag.position.set(0, 2.9, 0); c.mesh.add(c.tag); } c.id = id; c.human = !bot; c.remote = !bot || !NET.isHost; c.net = null; c.mesh.visible = true; c.boost = false; if (bot) c.skill = [0, 46, 48.5, 51][run.def.diff] + (4 - (id - BOT)) * 0.95; }
+    else { if (!bot && !people.has(id)) return; c = rivals[slot++]; const b = RIVALS[id - BOT]; cars.push(c); if (bot) dressCar(c, ...b); else { const p = people.get(id); dressCar(c, NET.nameOf(p.name), p.color, 0xffffff); c.tag = NET.tag(c.name, '#ffffff', 7); c.tag.position.set(0, 2.9, 0); c.mesh.add(c.tag); } c.id = id; c.human = !bot; c.remote = !bot || !NET.isHost; c.net = null; c.taken = false; c.mesh.visible = true; c.boost = false; if (bot) c.skill = [0, 46, 48.5, 51][run.def.diff] + (4 - (id - BOT)) * 0.95; }
     Object.assign(c, { prog: -6 - i * 7, d: i % 2 ? 3.4 : -3.4, v: 0, turn: 0, yawOff: 0, spin: 0, fin: 0, safe: 0 });
   });
   G.place = cars.length;
@@ -1625,7 +1625,7 @@ NET.init({
   go() { if (run && run.net) { G.hold = false; G.count = 3.6; } },
   snapshot: () => run && run.net && (phase === 'race' || phase === 'results') ? packCar(player) : null,
   botStates: () => run && run.net ? cars.filter(c => c.id >= BOT).map(c => [c.id, ...packCar(c)]) : [],
-  bots(L) { if (run && run.net) for (const b of L) { const c = carOf(b[0]); if (c && c.id >= BOT && !NET.isHost) { c.remote = true; unpack(c, b.slice(1)); } } },
+  bots(L) { if (run && run.net) for (const b of L) { const c = carOf(b[0]); if (c && c.id >= BOT && !NET.isHost && !c.taken) { c.remote = true; unpack(c, b.slice(1)); } } },
   state(id, a) { if (!run || !run.net) return; const c = carOf(id); if (c && c.human && c.remote) unpack(c, a); },
   event(from, e) {
     if (!run || !run.net || (phase !== 'race' && phase !== 'results')) return;

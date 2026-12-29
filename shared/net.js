@@ -135,7 +135,7 @@ function beat() {
     else { put(R.hub, { t: 'p' }); if (slept) R.last = now; else if (now - R.last > limit) lost(); }
   }, 1000);
   sender = setInterval(() => {
-    if (!R) return; const d = R.inGame ? H.snapshot() : null;
+    if (!R) return; const d = R.inGame && !document.hidden ? H.snapshot() : null; // in another app the game is frozen, so say nothing and let the others carry on
     const full = c => c && c.dataChannel && c.dataChannel.bufferedAmount > 65536; // a slow phone skips old positions instead of queueing them
     if (!R.host) { if (d && !full(R.hub)) put(R.hub, { t: 's', d }); return; }
     if (!R.playing && !d) return; const p = d ? { 0: d } : {}; for (const q of R.players.values()) if (q.conn && q.d && q.st !== 'room') p[q.id] = q.d;

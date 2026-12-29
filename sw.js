@@ -1,6 +1,6 @@
 /* Singulator service worker (chooser, Flight, Racing): network first, cache as fallback.
  * Online players always get the live files; offline, the game runs from the last good copy. */
-const CACHE = 'singulator-v15';
+const CACHE = 'singulator-v16';
 const SHELL = ['/', '/index.html', '/flight/', '/racing/', '/racing/vendor/three.min.js', '/img/flight.jpg', '/img/racing.jpg', '/manifest.webmanifest', '/vendor/three.min.js', '/shared/gfx.js', '/shared/ui.js', '/shared/net.js', '/vendor/peerjs.min.js', '/shared/ui.css', '/icons/icon-192.png', '/icons/icon-512.png', '/privacy.html'];
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(CACHE);
