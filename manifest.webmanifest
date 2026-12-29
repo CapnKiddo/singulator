@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "Flight Singulator",
+  "name": "Singulator",
   "short_name": "Singulator",
-  "description": "Fly a plane with your voice. Sing louder to climb, shape vowels to steer, and say pew to fire.",
-  "start_url": "/?source=app",
+  "description": "Voice-controlled games. Fly a plane or drive a race car with singing.",
+  "start_url": "/?source=singulator",
   "scope": "/",
   "display": "fullscreen",
   "orientation": "any",
@@ -36,39 +36,32 @@
   ],
   "screenshots": [
     {
+      "src": "/screenshots/choose.jpg",
+      "sizes": "1080x1920",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Choose Flight or Racing"
+    },
+    {
       "src": "/screenshots/fly.jpg",
       "sizes": "1080x1920",
       "type": "image/jpeg",
       "form_factor": "narrow",
-      "label": "Steer with ooo, aah and eee; your voice leaves a glowing trail"
+      "label": "Fly through rings with your voice"
     },
     {
-      "src": "/screenshots/new-year.jpg",
+      "src": "/screenshots/race.jpg",
       "sizes": "1080x1920",
       "type": "image/jpeg",
       "form_factor": "narrow",
-      "label": "Fly Auld Lang Syne into New Year fireworks"
+      "label": "Race five rivals with your voice"
     },
     {
-      "src": "/screenshots/hangar.jpg",
-      "sizes": "1080x1920",
-      "type": "image/jpeg",
-      "form_factor": "narrow",
-      "label": "Daily challenge, party mode, badges and paint jobs"
-    },
-    {
-      "src": "/screenshots/start.jpg",
-      "sizes": "1080x1920",
-      "type": "image/jpeg",
-      "form_factor": "narrow",
-      "label": "Fly a plane with your voice"
-    },
-    {
-      "src": "/screenshots/fly-wide.jpg",
+      "src": "/screenshots/choose-wide.jpg",
       "sizes": "1920x1080",
       "type": "image/jpeg",
       "form_factor": "wide",
-      "label": "Sing louder to climb, shape vowels to steer"
+      "label": "Choose Flight or Racing"
     }
   ]
 }

@@ -11,8 +11,8 @@
 <meta property="og:description" content="Fly a plane or drive a race car with your voice.">
 <meta property="og:image" content="https://singulator.co/img/og.jpg">
 <meta property="og:url" content="https://singulator.co/">
-<script>/* the installed Flight Singulator app opens "/?source=app" and goes straight to its game */
-if (/[?&]source=app\b/.test(location.search) || document.referrer.startsWith('android-app://co.singulator.flight')) location.replace('/flight/' + location.search + location.hash);</script>
+<script>/* version 1 of the Android app (Flight only) opens "/?source=app" and goes straight to its game; the two-game app opens "/?source=singulator" and stays here */
+if (/[?&]source=app\b/.test(location.search)) location.replace('/flight/' + location.search + location.hash);</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
