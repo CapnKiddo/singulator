@@ -101,7 +101,7 @@ function hear(m) { // guest: a message from the host
   if (R.me === null) return;
   if (m.t === 'room') takeRoom(m);
   else if (m.t === 'start') begin(m.cfg);
-  else if (m.t === 'go') { if (R.inGame) H.go(); }
+  else if (m.t === 'go') goNow();
   else if (m.t === 's' && m.p && typeof m.p === 'object') {
     if (!R.inGame) return;
     for (const k of Object.keys(m.p).slice(0, MAX)) { const id = +k, p = R.players.get(id); if (p && id !== R.me && nums(m.p[k], H.size)) { p.d = m.p[k]; H.state(id, p.d); } }
@@ -112,9 +112,10 @@ function hear(m) { // guest: a message from the host
 const okEvent = e => e && ['hit', 'spun', 'pew'].includes(e.k) && int(e.to, 0, 1e6) ? { k: e.k, to: e.to, ...(int(e.id, 0, 1e6) ? { id: e.id } : {}) } : null;
 function remove(id) { const p = R.players.get(id); if (!p) return; R.players.delete(id); try { p.conn.close(); } catch (e) {} H.left(id); toAll(roomMsg()); checkReady(); checkDone(); render(); }
 function setSt(id, s) { const p = R.players.get(id); if (!p || (s === 'ready' && p.st !== 'play')) return; p.st = s; if (s === 'ready') checkReady(); checkDone(); toAll(roomMsg()); render(); }
+function goNow() { if (!R.inGame) return; R.went = true; if (R.built) H.go(); } // a slow phone, or one that was in another app, may still be building the course
 function checkReady() { // the countdown starts together, once every phone has built the course
   if (!R.waiting || [...R.players.values()].some(p => p.st === 'play')) return;
-  R.waiting = false; clearTimeout(R.goT); toAll({ t: 'go' }); if (R.inGame) H.go();
+  R.waiting = false; clearTimeout(R.goT); toAll({ t: 'go' }); goNow();
 }
 function checkDone() { if (R.playing && ![...R.players.values()].some(p => p.st === 'play' || p.st === 'ready')) { R.playing = false; } }
 function lost(ended) {
@@ -153,9 +154,9 @@ function start() {
 function begin(cfg) {
   if (!cfg || typeof cfg !== 'object' || !H.valid(cfg, [...R.players.keys()])) return;
   for (const p of R.players.values()) { p.d = null; if (p.st === 'room') p.st = 'play'; }
-  R.inGame = true; $('room').hidden = true; H.start(cfg);
+  R.inGame = true; R.went = R.built = false; $('room').hidden = true; H.start(cfg);
 }
-function status(s) { if (!R) return; if (s === 'room') R.inGame = false; if (R.host) setSt(0, s); else put(R.hub, { t: 'st', s }); const me = R.players.get(R.me); if (me && !R.host) me.st = s; }
+function status(s) { if (!R) return; if (s === 'room') R.inGame = false; if (R.host) setSt(0, s); else put(R.hub, { t: 'st', s }); const me = R.players.get(R.me); if (me && !R.host) me.st = s; if (s === 'ready') { R.built = true; if (R.went) H.go(); } }
 function event(e) { if (!R || !R.inGame) return; if (R.host) toAll({ t: 'e', from: 0, e }); else put(R.hub, { t: 'e', e }); }
 
 /* ---------------- the room screen ---------------- */
