@@ -257,3 +257,26 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
 #calib .card{padding-top:30px}
 @media (max-width:480px){.hubTop{flex-wrap:wrap;gap:6px 14px}.hubTop .brand,.chipBtn,.starChip{white-space:nowrap}.hubTop .brand{width:100%}.hubChips{flex-wrap:nowrap}}
 .hubTop .brand{font-size:clamp(26px,3vw,36px);text-shadow:0 2px 12px rgba(var(--deep),.8)}
+
+/* ---- play with friends ---- */
+#room{z-index:6}
+#room::before{background:rgba(var(--deep),.84)}
+#room .card{margin:auto;width:min(560px,100%)}
+#room .card.still>*{animation:none}
+.netName{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.netName b{font-size:24px;color:var(--accent)}
+.netCode{text-transform:uppercase;letter-spacing:.12em}.netCode::placeholder{text-transform:none;letter-spacing:0}
+.netTop{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.netTop span{display:block;color:var(--dim)}
+.netBig{display:block;font-size:clamp(38px,9vw,56px);line-height:1;letter-spacing:.08em;color:var(--accent);-webkit-user-select:text;user-select:text}
+.crew{display:flex;flex-direction:column;gap:6px}
+.crew div{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;background:var(--fill)}
+.crew i{width:18px;height:18px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.3)}
+.crew b{font-size:18px}.crew span{margin-left:auto;color:var(--dim);font-size:15px}
+#room .chipBtn:disabled{opacity:1}
+@media (max-height:520px){.crew{display:grid;grid-template-columns:1fr 1fr}.crew div{padding:6px 12px}.crew b{font-size:16px}}
+#crewHud{left:var(--sl);top:calc(var(--st) + 74px);display:flex;flex-direction:column;gap:3px;font-weight:600;font-size:15px}
+#crewHud div{display:flex;align-items:center;gap:8px}#crewHud i{width:11px;height:11px;border-radius:50%;flex:none}#crewHud b{margin-left:4px}#crewHud .me{color:var(--gold)}
+@media (max-width:760px),(max-height:520px){#crewHud{top:calc(var(--st) + 50px);font-size:13px;left:calc(var(--sl) + 30px)}}
+.run.daily{order:-2}#mFriends{order:-1}
+@media (max-height:520px){#resBoard{display:grid;grid-template-columns:1fr 1fr}#resBoard div{padding:7px 12px;font-size:16px}#resBoard:not([hidden])~.btns{position:sticky;bottom:0}}

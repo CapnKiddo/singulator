@@ -66,6 +66,7 @@
 <div id="sing" class="hud" hidden><span class="lbl">♪ Match the tone:</span><span id="singYou">–</span></div>
 <div id="target" class="hud" hidden><div id="tArrow"></div><div id="tBox"></div><div id="tHint"></div></div>
 <div id="coach" class="hud" hidden><span id="coachStep"></span><b id="coachTxt"></b></div>
+<div id="crewHud" class="hud" hidden></div>
 <div id="toast" class="hud"></div>
 <div id="toast2" class="hud"></div>
 <div id="touch" hidden>
@@ -161,7 +162,7 @@
   <div class="deck">
     <p class="tip" id="iosTip" hidden style="padding:0 var(--sr) 0 var(--sl)">To install on iPhone: in Safari, tap the Share button, then “Add to Home Screen”.</p>
     <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="fly">Fly</button><button class="tab" data-tab="songs">Songs</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="badges">Badges <span id="badgeCount"></span></button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
-    <section class="pane" id="pane-fly"><div class="rail"><div class="in" id="dailyList"></div><div class="in" id="freeList"></div><button class="run" id="mParty"><i id="partyPic"></i><b>Party mode</b><span class="diff">Pass the phone, top score wins</span><div class="meta"><span>2 or more pilots</span></div></button></div></section>
+    <section class="pane" id="pane-fly"><div class="rail"><div class="in" id="dailyList"></div><div class="in" id="freeList"></div><button class="run" id="mFriends"><i id="friendsPic"></i><b>Fly with friends</b><span class="diff">Each on their own phone</span><div class="meta"><span>2 to 6 players</span></div></button><button class="run" id="mParty"><i id="partyPic"></i><b>Party mode</b><span class="diff">Pass the phone, top score wins</span><div class="meta"><span>2 or more pilots</span></div></button></div></section>
     <section class="pane" id="pane-songs" hidden><p class="tip">Each ring is a note. Hum it as you fly through for a bonus, in any octave. Beat your best and its ghost flies with you.</p><div class="rail" id="songList"></div></section>
     <section class="pane" id="pane-paint" hidden><p class="tip">Earn stars in any flight to unlock new paint.</p><div class="paints" id="paintList"></div></section>
     <section class="pane" id="pane-badges" hidden><div class="rail" id="badgeList"></div></section>
@@ -195,6 +196,7 @@
     <div class="newBest" id="resBest" hidden>New best!</div>
     <div class="unlock" id="resUnlock" hidden></div>
     <p class="resNote" id="resNote" hidden></p>
+    <div class="board" id="resBoard" hidden></div>
     <div class="resGrid" id="resGrid"></div>
     <div class="btns"><button class="go" id="rRetry">Fly again</button><button class="go alt" id="rClip" hidden>Share replay</button><button class="go alt" id="rShare">Share score</button><button class="go alt" id="rMenu">Hangar</button></div>
     <p class="tip" id="rClipTip" hidden>Want a video of your next flight to share? Replay clips record the game and your voice on this device only. Nothing is uploaded unless you share it. <button class="go alt small" id="rClipOn" style="margin-top:8px">Turn on replay clips</button></p>
@@ -204,7 +206,7 @@
 <!-- Pause / settings -->
 <div id="pause" class="overlay" hidden>
   <div class="card">
-    <h2>Paused</h2>
+    <h2 id="pauseTitle">Paused</h2>
     <div class="btns"><button class="go" id="btnResume">Resume</button><button class="go alt" id="btnRestart">Restart</button><button class="go alt" id="btnQuit">Hangar</button></div>
     <p class="tip" id="calInfo"></p>
     <div class="group">
@@ -235,6 +237,7 @@
 <script src="/vendor/three.min.js"></script>
 <script src="/shared/gfx.js"></script>
 <script src="/shared/ui.js"></script>
+<script src="/shared/net.js"></script>
 <script>
 (() => {
 'use strict';
@@ -737,10 +740,11 @@ function driftWorld(dt, now) {
 
 /* ---------------- the plane ---------------- */
 const plane = new THREE.Group();
-let planeBody, planeTrim; const flaps = {};
+let planeBody, planeTrim, newBody; const flaps = {};
 {
   const trim = planeTrim = new THREE.MeshStandardMaterial({ color: 0xffb347, roughness: 0.32, metalness: 0.25, envMapIntensity: 1.2 });
-  const body = planeBody = X.carPaint(0xf3efe6, trim, '(1.-smoothstep(.10,.10+e,abs(p.y-.16-.035*p.z)))*step(.5,abs(n.x))*step(abs(p.x),1.05)+(1.-smoothstep(.035,.035+e,abs(p.y+.06-.035*p.z)))*step(.5,abs(n.x))*step(abs(p.x),1.05)+step(4.55,abs(p.x))+(1.-smoothstep(.07,.07+e,abs(abs(p.x)-4.3)))*step(.5,abs(n.y))', { mobile: IS_MOBILE, metal: 0.02, rough: 0.4 });
+  newBody = tr => X.carPaint(0xf3efe6, tr, '(1.-smoothstep(.10,.10+e,abs(p.y-.16-.035*p.z)))*step(.5,abs(n.x))*step(abs(p.x),1.05)+(1.-smoothstep(.035,.035+e,abs(p.y+.06-.035*p.z)))*step(.5,abs(n.x))*step(abs(p.x),1.05)+step(4.55,abs(p.x))+(1.-smoothstep(.07,.07+e,abs(abs(p.x)-4.3)))*step(.5,abs(n.y))', { mobile: IS_MOBILE, metal: 0.02, rough: 0.4 });
+  const body = planeBody = newBody(trim);
   const part = (g, m, x = 0, y = 0, z = 0, to = plane) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = m === body; to.add(o); return o; };
   // fuselage and engine cowl
   const F = [[-3.05, 0.74, 0.76, 0], [-2.7, 0.84, 0.86, 0], [-2.1, 0.86, 0.89, 0], [-1.3, 0.83, 0.88, 0.02], [-0.3, 0.76, 0.86, 0.05], [0.8, 0.62, 0.76, 0.1], [2, 0.42, 0.56, 0.18], [3.1, 0.22, 0.36, 0.26], [3.9, 0.07, 0.16, 0.34]];
@@ -883,7 +887,7 @@ function updateBursts(dt) {
 }
 
 /* ---------------- flight model ---------------- */
-const P = { pos: new THREE.Vector3(0, 60, 0), yaw: 0, vy: 0, turn: 0, speed: 38, rollT: -1, rollDir: 1, lastRoll: -1e9, lastFire: -1e9 };
+const P = { safe: 0, pos: new THREE.Vector3(0, 60, 0), yaw: 0, vy: 0, turn: 0, speed: 38, rollT: -1, rollDir: 1, lastRoll: -1e9, lastFire: -1e9 };
 const fwdOf = yaw => new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
 const rightOf = yaw => new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
 const keys = {};
@@ -1017,6 +1021,7 @@ function updateShots(dt, now) {
     if (hit) popBalloon(hit, false);
     if (hit || s.life <= 0) { scene.remove(s.m); return false; } return true;
   });
+  if (run.net) friendShots();
   const ram = balloons.find(b => b.g.position.distanceTo(P.pos) < 5);
   if (ram) popBalloon(ram, true);
   balloons.filter(b => b.g.position.distanceTo(P.pos) > 2200).forEach(b => { scene.remove(b.g); balloons.splice(balloons.indexOf(b), 1); });
@@ -1031,7 +1036,7 @@ const ghostTag = labelSprite('BEST', '#ffd84d'); ghostTag.scale.set(6, 2.25, 1);
 const GHOST_DT = 0.1;
 function ghostStart() {
   run.t = 0; run.rec = []; run.ghost = null;
-  if (run.type !== 'course' || run.party) { ghost.visible = ghostTag.visible = false; return; }
+  if (run.type !== 'course' || run.party || run.net) { ghost.visible = ghostTag.visible = false; return; }
   const g = store.get('ghost:' + run.key, null); run.ghost = Array.isArray(g) && g.length > 10 ? g : null;
   ghost.visible = ghostTag.visible = !!run.ghost;
 }
@@ -1095,15 +1100,16 @@ function clearWorld() {
   lastTarget = null;
 }
 function spawnFree() {
+  const rand = run.rand || Math.random; // friends all get the same rings
   const last = rings[rings.length - 1];
-  const yaw = last.yaw + (Math.random() * 2 - 1) * 0.6;
-  const pos = last.pos.clone().addScaledVector(fwdOf(yaw), 150 + Math.random() * 60);
-  pos.y = clamp(last.pos.y + (Math.random() * 2 - 1) * 40, 25, 170);
-  if (Math.random() < 0.4) {
-    const mid = last.pos.clone().lerp(pos, 0.5).addScaledVector(rightOf(yaw), (Math.random() < 0.5 ? -1 : 1) * 6); mid.y += 2;
+  const yaw = last.yaw + (rand() * 2 - 1) * 0.6;
+  const pos = last.pos.clone().addScaledVector(fwdOf(yaw), 150 + rand() * 60);
+  pos.y = clamp(last.pos.y + (rand() * 2 - 1) * 40, 25, 170);
+  if (rand() < 0.4) {
+    const mid = last.pos.clone().lerp(pos, 0.5).addScaledVector(rightOf(yaw), (rand() < 0.5 ? -1 : 1) * 6); mid.y += 2;
     makeBalloon(mid);
   }
-  const gold = rings.length > 2 && Math.random() < 0.15;
+  const gold = rings.length > 2 && rand() < 0.15;
   rings.push(makeRing(pos, yaw, gold ? { gold: true, label: '+3s', labelColor: '#ffd84d' } : {}));
 }
 function buildFree() {
@@ -1193,7 +1199,7 @@ function updateRings(dt) {
   const tgt = rings[0];
   if (tgt && Math.hypot(tgt.pos.x - P.pos.x, tgt.pos.z - P.pos.z) > 650) {
     G.streak = 0;
-    if (run.type === 'free') { buildFree(); toast('New course ahead', 'var(--cool)'); }
+    if (run.type === 'free' && !run.net) { buildFree(); toast('New course ahead', 'var(--cool)'); }
     else if (run.type === 'tut') lessonRetry('Let’s try that again');
     else { respawnAt(tgt); toast('Back on course', 'var(--cool)'); }
   }
@@ -1216,7 +1222,7 @@ function crash() {
   if (navigator.vibrate) try { navigator.vibrate([60, 40, 120]); } catch (e) {}
   G.crashes++; G.streak = 0;
   burst(new THREE.Vector3(P.pos.x, 1, P.pos.z), 0xcfe8ff, 80, 20); sfx.splash(); shake(1.4);
-  if (run.type === 'free') { run.timeLeft = Math.max(0, run.timeLeft - 5); P.pos.y = 70; P.vy = 0; buildFree(); toast('Splash! −5 s', 'var(--cool)'); }
+  if (run.type === 'free') { run.timeLeft = Math.max(0, run.timeLeft - 5); P.pos.y = 70; P.vy = 0; if (run.net) respawnAt(rings[0]); else buildFree(); toast('Splash! −5 s', 'var(--cool)'); }
   else if (run.type === 'tut') { P.pos.y = 70; P.vy = 0; run.waiting = false; lessonRetry('Splash! Try again'); }
   else { if (rings[0]) respawnAt(rings[0]); else P.pos.y = 70; toast('Splash! Keep singing', 'var(--cool)'); }
 }
@@ -1453,7 +1459,7 @@ function showHud(on) {
   if (on && touchMode) { $('pitch').hidden = true; $('right').hidden = true; }
   $('roll').hidden = $('fire').hidden = !S.tricks;
   $('sTimeLbl').textContent = run && run.type === 'course' ? 'Notes' : run && run.type === 'tut' ? 'Lesson' : 'Time';
-  if (!on) { $('target').hidden = true; $('sing').hidden = true; }
+  if (!on) { $('crewHud').hidden = true; $('target').hidden = true; $('sing').hidden = true; }
   if (!$('coach').hidden) coachPos();
 }
 
@@ -1726,7 +1732,7 @@ function checkTick(now) {
   $('ckTestTxt').textContent = bad.length ? `Re-record ${bad.map(x => '“' + x + '”').join(' and ')} below, and exaggerate the mouth shape.` : 'All three vowels read clearly. You’re ready to fly.';
 }
 $('ckTest').onclick = () => { Object.assign(TEST, { on: true, seq: ['ooo', 'aah', 'eee'], i: 0, ready: performance.now() + 900, correct: 0, total: 0, res: {} }); $('ckTest').disabled = true; $('ckRes').innerHTML = ''; };
-$('ckFly').onclick = () => { if (S.mode === 'mic' && !store.get(tutKey(), false)) startRun('tut'); else showMenu(); };
+$('ckFly').onclick = () => { if (S.mode === 'mic' && !store.get(tutKey(), false) && !NET.pending) startRun('tut'); else showMenu(); };
 
 /* ---------------- menus, runs, results ---------------- */
 const bests = store.get('bests', {});
@@ -1747,6 +1753,7 @@ const starStr = n => '★'.repeat(n) + `<span class="off">${'★'.repeat(3 - n)}
 function hideOverlays() { ['intro', 'calib', 'check', 'menu', 'results', 'pause', 'pilots', 'party'].forEach(id => $(id).hidden = true); }
 function showMenu() {
   if (PARTY.on) { endParty(); return; }
+  if (run && run.net) { run = null; NET.leave(); hideFriends(); }
   phase = 'menu'; showHud(false); hideOverlays(); clearWorld(); clipDiscard(); clearTrail(); coach(null); clearToasts(); ghost.visible = ghostTag.visible = false; setSky('sunset'); snow.visible = false; clearIdle();
   showInstall();
   $('mPilot').textContent = `Pilot: ${PILOTS.active}`;
@@ -1766,13 +1773,14 @@ function showMenu() {
   }).join('');
   document.querySelectorAll('[data-run]').forEach(el => el.onclick = () => launch(el.dataset.run));
   paintMenu(); badgeMenu(); document.querySelectorAll('.rail').forEach(r => { r.scrollLeft = 0; });
+  if (NET.pending) NET.open();
 }
 let wake = null, tipped = false;
 async function keepAwake() {
   try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { if (phase === 'fly') togglePause(); }
+  if (document.hidden) { if (phase === 'fly' && !run.net) togglePause(); }
   else { if (actx) actx.resume(); if (SFX.ctx) SFX.ctx.resume(); if (phase === 'fly' || phase === 'pause') keepAwake(); }
 });
 const TABS = UI.tabs($('tabs')); document.querySelectorAll('.rail').forEach(UI.rail);
@@ -1782,22 +1790,24 @@ function launch(id) { // start under a screen wipe so building the course never 
   const s = id === 'daily' ? dailySong() : SONGS.find(q => q.id === id); goFull(); sfxInit();
   UI.wipe(s ? s.name : id === 'tut' ? 'First Flight' : 'Free Flight', s ? id === 'daily' ? 'Today’s course' : `${s.notes.length} notes` : id === 'tut' ? 'Learn the controls' : `${PARTY.on ? 60 : FREE_SECONDS} seconds`, () => startRun(id));
 }
-function startRun(id) {
+function startRun(id, net) {
   keepAwake();
   if (IS_MOBILE && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   if (IS_MOBILE && innerHeight > innerWidth && !tipped) { tipped = true; setTimeout(() => toast2('Tip: turn your phone sideways for a wider view', 'var(--ink)'), 1300); }
   sfxInit(); if (SFX.ctx) SFX.ctx.resume();
   hideOverlays();
   Object.assign(G, { score: 0, streak: 0, best: 0, hit: 0, total: 0, crashes: 0, tune: 0, pops: 0, tricks: 0, shots: 0, marks: [] });
-  P.vy = 0; P.turn = 0; P.speed = 38; P.rollT = -1; P.pos.y = 70;
+  P.vy = 0; P.turn = 0; P.speed = 38; P.rollT = -1; P.pos.y = 70; if (net) { P.pos.set(0, 70, 0); P.yaw = 0; P.safe = 0; }
   if (id === 'free') run = { type: 'free', id, key: id, timeLeft: PARTY.on ? 60 : FREE_SECONDS, ended: false };
   else if (id === 'tut') run = { type: 'tut', id, key: id, lesson: 0, ended: false };
-  else if (id === 'daily') { const song = dailySong(); run = { type: 'course', id, key: 'daily:' + song.day, daily: true, song, ended: false }; }
+  else if (id === 'daily') { const song = dailySong(net ? net.day : undefined); run = { type: 'course', id, key: 'daily:' + song.day, daily: true, song, ended: false }; }
   else run = { type: 'course', id, key: id, song: SONGS.find(s => s.id === id), ended: false };
-  run.party = PARTY.on; ghostStart(); coach(null); setSky(run.song && run.song.sky || 'sunset', !!(run.song && run.song.snow)); clearTrail(); camCut(); snow.visible = !!(run.song && run.song.snow);
+  run.party = PARTY.on; if (net) { run.net = net; run.wait = Infinity; run.rand = seeded(net.seed); } ghostStart(); coach(null); setSky(run.song && run.song.sky || 'sunset', !!(run.song && run.song.snow)); clearTrail(); camCut(); snow.visible = !!(run.song && run.song.snow);
   if (run.type === 'free') buildFree(); else if (run.type === 'tut') placeLesson(); else buildCourse(run.song);
+  if (net) friendsStart(net); else hideFriends();
   phase = 'fly'; layoutStrip(); showHud(true); syncPause(); clipStart();
-  if (run.type !== 'tut') setTimeout(() => phase === 'fly' && toast('Go!', 'var(--ink)'), 450);
+  if (net) { toast('Get ready', 'var(--ink)'); NET.status('ready'); }
+  else if (run.type !== 'tut') setTimeout(() => phase === 'fly' && toast('Go!', 'var(--ink)'), 450);
 }
 function endRun() {
   if (run.ended) return; run.ended = true;
@@ -1805,7 +1815,8 @@ function endRun() {
 }
 function showResults() {
   if (S.mode === 'mic') saveProfile(); // keep what was learned in flight
-  phase = 'results'; heroAng = 0.9; showHud(false); coach(null); clearToasts(); ghost.visible = ghostTag.visible = false;
+  phase = 'results'; heroAng = 0.9; showHud(false); $('pause').hidden = true; $('resBoard').hidden = !run.net; $('rRetry').hidden = false; $('rRetry').textContent = 'Fly again'; $('rShare').hidden = false;
+  if (run.net) { friends.forEach(f => { f.mesh.visible = false; }); run.boardAt = 0; NET.status('done'); } coach(null); clearToasts(); ghost.visible = ghostTag.visible = false;
   const tut = run.type === 'tut';
   $('rRetry').hidden = $('rShare').hidden = tut; $('rMenu').textContent = tut ? 'To the hangar' : 'Hangar'; $('rMenu').classList.toggle('alt', !tut);
   $('resUnlock').hidden = true; $('resNote').hidden = true;
@@ -1840,8 +1851,9 @@ function showResults() {
   if (run.daily) { $('resNote').hidden = false; $('resNote').innerHTML = `<span style="font-size:18px;letter-spacing:2px">${G.marks.join('')}</span><br>${run.streak > 1 ? `🔥 ${run.streak}-day streak. ` : ''}Next daily course in ${untilTomorrow()}.`; }
   $('resTitle').textContent = course ? run.song.name : 'Free Flight';
   $('resStars').innerHTML = UI.stars(stars);
-  $('resStars').hidden = false;
+  $('resStars').hidden = !!run.net;
   $('resBest').hidden = !(isBest && G.score > 0);
+  if (run.net) { $('rRetry').textContent = 'Back to the room'; $('rRetry').hidden = !NET.room; $('rMenu').textContent = 'Leave room'; $('rShare').hidden = true; friendsBoard(); }
   const cells = [['Score', G.score], ['Rings', course ? `${G.hit}/${n}` : `${G.hit}/${G.total}`], ['Best streak', G.best]];
   if (course && S.mode === 'mic') cells.push(['In tune', `${G.tune}/${n}`]);
   cells.push(['Balloons', G.pops], ['Barrel rolls', G.tricks], ['Splashes', G.crashes]);
@@ -1851,7 +1863,7 @@ function showResults() {
   if (CLIP.rec) { $('rClip').hidden = false; $('rClip').disabled = true; $('rClip').textContent = 'Saving replay…'; }
   clipStop().then(() => { if (phase !== 'results') return; $('rClip').disabled = false; $('rClip').textContent = 'Share replay'; $('rClip').hidden = !CLIP.blob; });
 }
-$('rRetry').onclick = () => launch(run.id);
+$('rRetry').onclick = () => { if (run.net) { NET.status('room'); NET.open(); } else launch(run.id); };
 $('rMenu').onclick = () => { if (run && run.party && PARTY.on) partyNext(); else showMenu(); };
 $('rClip').onclick = shareClip; $('rShare').onclick = shareScore; $('rClipOn').onclick = () => { setClips(true); $('rClipTip').hidden = true; toast2('Replay clips on for your next flight', 'var(--good)'); };
 
@@ -1869,6 +1881,8 @@ function syncPause() {
   $('calInfo').textContent = info;
 }
 function togglePause() {
+  const net = !!(run && run.net); $('pauseTitle').textContent = net ? 'Your friends are still flying' : 'Paused'; $('btnRestart').hidden = net; $('btnQuit').textContent = net ? 'Leave flight' : 'Hangar';
+  if (net) { if (phase === 'fly') { const p = $('pause'); p.hidden = !p.hidden; if (!p.hidden) syncPause(); else { layoutStrip(); showHud(true); } } return; } // nothing stops while friends are flying
   if (phase === 'fly') { phase = 'pause'; syncPause(); $('pause').hidden = false; clipPause(true); }
   else if (phase === 'pause') { phase = 'fly'; $('pause').hidden = true; layoutStrip(); showHud(true); clipPause(false); }
 }
@@ -2040,6 +2054,71 @@ $('mInstall').onclick = async () => {
   } else if (IS_IOS) $('iosTip').hidden = !$('iosTip').hidden;
 };
 
+/* ---------------- flying with friends ---------------- */
+// Everyone flies the same course at the same time and scores on their own rings. Each phone tells the others where its plane is and its score.
+const SIZE = 10, friends = []; $('friendsPic').innerHTML = svgPic('sunset', SEA('#3a5f96') + PLANE_SVG(70, 34, 1.05, '#ffb347', -6) + PLANE_SVG(150, 56, 1.2, '#7ee08a', -8) + PLANE_SVG(196, 24, 0.75, '#ff6bd6', -4)).replace(/^<i[^>]*>|<\/i>$/g, ''); $('friendsPic').style.background = `linear-gradient(${SKYCSS.sunset})`;
+let repaint = false;
+function newFriend() {
+  const mesh = plane.clone(true), trim = planeTrim.clone(), body = newBody(trim); mesh.traverse(o => { if (o.material === planeBody) o.material = body; else if (o.material === planeTrim) o.material = trim; });
+  mesh.visible = false; scene.add(mesh); const f = { mesh, body, trim, id: null, net: null, tag: null, score: 0, done: false }; friends.push(f); return f;
+}
+function hideFriends() { friends.forEach(f => { f.mesh.visible = false; if (f.tag) { scene.remove(f.tag); f.tag.material.map.dispose(); f.tag.material.dispose(); f.tag = null; } f.id = null; f.net = null; }); $('crewHud').hidden = true; if (repaint) { repaint = false; applyPaint(store.get('paint', 'classic')); } }
+const flying = () => friends.filter(f => f.id !== null);
+function friendsStart(net) {
+  hideFriends(); let i = 0; const ids = net.grid, off = rightOf(0);
+  for (const p of NET.players) { if (p.id === NET.id || !ids.includes(p.id)) continue; const f = friends[i++] || newFriend(); Object.assign(f, { id: p.id, name: NET.nameOf(p.name), color: p.color, net: null, score: 0, hit: 0, done: false, roll: 0 }); f.trim.color.setHex(p.color); f.body.color.setHex(0xf3efe6); f.tag = NET.tag(f.name, '#ffffff', 13); scene.add(f.tag); f.tag.visible = false; }
+  const me = NET.players.find(p => p.id === NET.id); if (me && me.color !== planeTrim.color.getHex()) { repaint = true; planeTrim.color.setHex(me.color); }
+  P.pos.addScaledVector(off, (ids.indexOf(NET.id) - (ids.length - 1) / 2) * 11); $('crewHud').hidden = false; run.boardAt = 0;
+}
+const packPlane = () => [P.pos.x, P.pos.y, P.pos.z, P.yaw, run.wait > 0 ? 0 : P.vy, P.turn, P.rollT >= 0 ? EASE(Math.min(1, P.rollT)) * P.rollDir : 0, run.wait > 0 ? 0 : P.speed, G.score, phase === 'results' || run.ended ? 1 : 0].map(v => Math.round(v * 1000) / 1000);
+function friendsTick(dt, now) {
+  for (const f of flying()) {
+    const n = f.net; if (!n) continue; const age = (now - n.at) / 1000, k = Math.min(1, dt * 7), t = Math.max(0, Math.min(age, 1.2)); f.mesh.visible = f.tag.visible = phase === 'fly' && age < 4 && !f.done; if (!f.mesh.visible) continue;
+    const goal = ribV.copy(n.pos).addScaledVector(fwdOf(n.yaw), n.speed * t); goal.y = Math.max(1.5, goal.y + n.vy * t); if (f.fresh || goal.distanceTo(f.mesh.position) > 80) { f.mesh.position.copy(goal); f.yaw = n.yaw; f.vy = n.vy; f.turn = n.turn; f.fresh = false; }
+    f.mesh.position.addScaledVector(fwdOf(f.yaw), n.speed * dt * (age < 1.2 ? 1 : 0)); f.mesh.position.lerp(goal, k); let dy = n.yaw - f.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); f.yaw += dy * k; f.vy += (n.vy - f.vy) * k; f.turn += (n.turn - f.turn) * k;
+    f.roll = Math.abs(n.roll - f.roll) > 0.6 ? n.roll : f.roll + (n.roll - f.roll) * Math.min(1, dt * 12); f.mesh.rotation.set(Math.atan2(f.vy, 38) * 0.8, f.yaw, -f.turn * 0.8 - f.roll * Math.PI * 2);
+    f.mesh.getObjectByName('prop').rotation.z += dt * 50; f.tag.position.copy(f.mesh.position); f.tag.position.y += 4; const s = clamp(f.mesh.position.distanceTo(camera.position) / 60, 0.5, 3); f.tag.scale.set(13 * s, 13 * 96 / 512 * s, 1);
+  }
+  if (now - run.boardAt > 300) { run.boardAt = now; if (phase === 'results') friendsBoard(); else if (phase === 'fly') { $('crewHud').replaceChildren(...friendRank().map(r => { const d = document.createElement('div'), i = document.createElement('i'), b = document.createElement('b'); i.style.background = '#' + r.color.toString(16).padStart(6, '0'); b.textContent = r.score; d.className = r.me ? 'me' : ''; d.append(i, r.me ? 'You' : r.name, b); return d; })); } }
+}
+const friendRank = () => [{ me: true, name: 'You', color: planeTrim.color.getHex(), score: G.score, done: phase === 'results' || run.ended }, ...flying()].sort((a, b) => b.score - a.score);
+function friendsBoard() {
+  const L = friendRank(), wait = L.some(r => !r.done), top = L.filter(r => r.score === L[0].score), kind = $('resKind'); kind.textContent = wait ? 'Your friends are still flying' : top.length > 1 ? 'It’s a tie at the top' : L[0].me ? 'You win!' : `${L[0].name} wins`;
+  $('resBoard').innerHTML = L.map((r, i) => `<div><span>${i + 1}. ${esc(r.name)}${r.done ? '' : ', still flying'}</span><b>${r.score}</b></div>`).join('');
+}
+function friendsWait(dt, now) { // lined up in the air until every phone is ready, then 3, 2, 1
+  const b = Math.ceil(run.wait); run.wait -= dt; const a = Math.ceil(run.wait); if (a !== b && a > 0 && isFinite(a)) toast(String(a), 'var(--ink)'); if (run.wait <= 0) { run.wait = 0; toast('Go!', 'var(--good)'); }
+  controls(now, dt); P.vy = 0; P.turn = 0; plane.position.copy(P.pos); plane.rotation.set(0, P.yaw, 0); plane.getObjectByName('prop').rotation.z += dt * 50; updateRings(0); if (run.type === 'free') run.ended = false;
+}
+function friendShots() { // a pew that reaches a friend's plane rolls it over; their phone decides
+  for (const s of shots) { if (s.show || s.life <= 0) continue; const f = flying().find(q => q.mesh.visible && q.mesh.position.distanceTo(s.m.position) < 6.5); if (f) { s.life = 0; burst(f.mesh.position, 0xff6bd6, 30, 16); NET.event({ k: 'hit', to: f.id }); } }
+}
+$('mFriends').onclick = () => { sfxInit(); NET.open(); };
+NET.init({
+  letter: 'F', path: '/flight/', other: { letter: 'R', path: '/racing/' }, size: SIZE, courseWord: 'Course', startWord: 'Start flying', invite: 'Fly with me in Flight Singulator! You steer a plane with your voice.',
+  courses: () => [{ id: 'free', name: `Free Flight, ${FREE_SECONDS} s` }, { id: 'daily', name: dailySong().name }, ...SONGS.map(x => ({ id: x.id, name: x.name }))], color: () => planeTrim.color.getHex(), toast: m => toast2(m, 'var(--bad)'),
+  open() { if (run && run.net) { run = null; clearWorld(); } hideFriends(); if (phase !== 'menu') { phase = 'menu'; showHud(false); clearTrail(); coach(null); setSky('sunset'); snow.visible = false; clipDiscard(); clearIdle(); } hideOverlays(); clearToasts(); },
+  back: () => showMenu(),
+  setup: (course, ids) => ({ day: localDay(), seed: Math.floor(Math.random() * 1e9), grid: ids }),
+  valid: (c, ids) => /^\d{4}-\d\d-\d\d$/.test(c.day) && Number.isInteger(c.seed) && Array.isArray(c.grid) && c.grid.length <= 6 && c.grid.every(v => ids.includes(v)) && c.grid.includes(NET.id) && (c.course === 'free' || c.course === 'daily' || SONGS.some(x => x.id === c.course)),
+  start(cfg) {
+    const s = cfg.course === 'daily' ? dailySong(cfg.day) : SONGS.find(q => q.id === cfg.course); goFull(); sfxInit(); (function go() { if (UI.busy) return void setTimeout(go, 100); UI.wipe(s ? s.name : 'Free Flight', `${NET.players.length} friends, highest score wins`, () => { if (NET.room) startRun(cfg.course, cfg); else showMenu(); }); })();
+  },
+  go() { if (run && run.net) run.wait = 3.4; },
+  snapshot: () => run && run.net && (phase === 'fly' || phase === 'results') ? packPlane() : null,
+  state(id, a) {
+    if (!run || !run.net) return; const f = flying().find(q => q.id === id); if (!f) return; if (!f.net) f.fresh = true;
+    f.net = { pos: new THREE.Vector3(a[0], clamp(a[1], 0, 400), a[2]), yaw: a[3], vy: clamp(a[4], -80, 80), turn: clamp(a[5], -1.5, 1.5), roll: clamp(a[6], -1, 1), speed: clamp(a[7], 0, 80), at: performance.now() }; f.score = Math.round(clamp(a[8], 0, 1e6)); f.done = a[9] === 1;
+  },
+  event(from, e) {
+    if (!run || !run.net || phase !== 'fly') return; const now = performance.now();
+    if (e.k === 'hit' && e.to === NET.id) { if (run.wait > 0 || run.ended || now < P.safe) return; P.safe = now + 6000; P.rollT = 0; P.rollDir = 1; P.speed = 18; G.streak = 0; shake(0.7); toast2(`${NET.name(from)} got you!`, 'var(--bad)'); NET.event({ k: 'spun', to: from, id: NET.id }); }
+    else if (e.k === 'spun' && e.to === NET.id) { G.score += 75; toast2(`Pew! ${NET.name(from)} rolls over, +75`, 'var(--accent)'); }
+  },
+  left(id) { const f = flying().find(q => q.id === id); if (!f || !run || !run.net) return; if (phase === 'fly') toast2(`${f.name} left the flight`, 'var(--cool)'); if (f.tag) { scene.remove(f.tag); f.tag = null; } f.mesh.visible = false; f.id = null; if (phase === 'results') friendsBoard(); },
+  closed(inGame) { if (!inGame || !run || !run.net) return; for (const f of flying()) { if (f.tag) { scene.remove(f.tag); f.tag = null; } f.mesh.visible = false; f.id = null; } if (run.wait > 3.4) run.wait = 3.4; if (phase === 'results') { friendsBoard(); $('rRetry').hidden = true; } }
+});
+
 /* ---------------- main loop ---------------- */
 let last = performance.now(), idleYaw = 0, fovKick = 0, heroAng = 0.7, heroSpin = 0, mix = 0, camYaw = 0, camRise = 0, sx = 0, sy = 0;
 const UP5 = new THREE.Vector3(0, 5, 0), cA = new THREE.Vector3(), cB = new THREE.Vector3(), lA = new THREE.Vector3(), lB = new THREE.Vector3();
@@ -2055,7 +2134,9 @@ function frame(now) {
   if (phase === 'calib') { calibTick(now); $('orb').style.setProperty('--v', clamp((A.dbS - S.floorDb) / 34, 0, 1).toFixed(3)); }
   if (phase === 'check') checkTick(now);
 
-  if (phase === 'fly') {
+  if (run && run.net) friendsTick(dt, now);
+  if (phase === 'fly' && run.wait > 0) friendsWait(dt, now);
+  else if (phase === 'fly') {
     ghostTick(dt);
     controls(now, dt); if (run.type === 'tut' && run.hold) { P.vy = 0; P.turn *= 0.5; } physics(dt); updateRings(dt); updateShots(dt, now); tutTick();
     if (run.type === 'free' && !run.ended) { const before = Math.ceil(run.timeLeft); run.timeLeft -= dt; if (run.timeLeft <= 5 && Math.ceil(run.timeLeft) < before) sfx.beep(); if (run.timeLeft <= 0) { run.timeLeft = 0; endRun(); } }
@@ -2094,9 +2175,10 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 applyPaint(store.get('paint', 'classic')); clearIdle();
+if (NET.pending) { const p = document.createElement('p'); p.className = 'tip warn'; p.textContent = 'A friend invited you to fly. Choose how you’ll fly, and you’ll join their room next.'; $('micErr').before(p); }
 requestAnimationFrame(frame);
 
-window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, X, camera, startRun, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, get phase() { return phase; }, get ghostVis() { return ghost.visible; }, ghost, ghostTag };
+window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, X, camera, startRun, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, friends, get phase() { return phase; }, get ghostVis() { return ghost.visible; }, ghost, ghostTag };
 })();
 </script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
