@@ -2204,7 +2204,7 @@ applyPaint(store.get('paint', 'classic')); clearIdle();
 if (NET.pending) { const p = document.createElement('p'); p.className = 'tip warn'; p.textContent = 'A friend invited you to fly. Choose how you’ll fly, and you’ll join their room next.'; $('micErr').before(p); }
 SAFE.graphics($('gl'));
 SAFE.init({
-  hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, sound: () => SFX.ctx, halt: () => { if (phase === 'fly' && !run.net) togglePause(); },
+  hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, byHand, sound: () => SFX.ctx, halt: () => { if (phase === 'fly' && !run.net) togglePause(); },
   home: () => $('room').hidden && (!$('intro').hidden || !$('menu').hidden),
   back() {
     if (NET.back()) return;

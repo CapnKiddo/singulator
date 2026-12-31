@@ -1704,7 +1704,7 @@ applyPaint(store.get('paint', 'ember')); loadTrack(TRACKS[0]); attract();
 if (NET.pending) { const p = document.createElement('p'); p.className = 'tip warn'; p.textContent = 'A friend invited you to a race. Choose how you’ll drive, and you’ll join their room next.'; $('micErr').before(p); }
 SAFE.graphics($('gl'));
 SAFE.init({
-  hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, sound: () => SFX.ctx, halt: () => { if (phase === 'race' && !run.net) togglePause(); },
+  hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, byHand, sound: () => SFX.ctx, halt: () => { if (phase === 'race' && !run.net) togglePause(); },
   home: () => $('room').hidden && (!$('intro').hidden || !$('menu').hidden),
   back() {
     if (NET.back()) return;

@@ -68,7 +68,7 @@ const micOn = () => !!(live && live.ctx.state === 'running');
 function wake() { if (live && live.ctx.state !== 'running' && live.ctx.state !== 'closed') live.ctx.resume().catch(() => {}); if (H.sound) { const c = H.sound(); if (c && c.state !== 'running' && c.state !== 'closed') c.resume().catch(() => {}); } }
 function micTick(now, silent) { // call with every slice of sound. Exact zeros mean a muted microphone: a quiet room is never perfectly silent
   if (!silent) { if (zeroAt) { zeroAt = 0; clear('mute'); } return; }
-  if (!zeroAt) zeroAt = now; else if (zeroAt > 0 && now - zeroAt > 4000) { zeroAt = -1; notice('mute', `Your microphone is on, but it’s completely silent. Check that it isn’t muted${ANDROID ? ' in your phone’s quick settings' : ' on your headset or computer'}.`, [['Try again', () => { shut(); if (H.micLost) H.micLost(); }], ['Dismiss']]); }
+  if (!zeroAt) zeroAt = now; else if (zeroAt > 0 && now - zeroAt > 4000) { zeroAt = -1; notice('mute', `Your microphone is on, but it’s completely silent. Check that it isn’t muted${ANDROID ? ' in your phone’s quick settings' : ' on your headset or computer'}.`, [['Try again', () => { shut(); if (H.micLost) H.micLost(); }], [`Use ${H.hand}`, H.byHand], ['Dismiss']]); }
 }
 function micStalled(now) { if (now - wokeAt > 1000) { wokeAt = now; wake(); } }
 function micError(e) {
