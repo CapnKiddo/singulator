@@ -77,6 +77,7 @@ td:first-child{font-weight:700;color:var(--accent);white-space:nowrap;padding-ri
 .tabBar{position:absolute;left:0;bottom:0;height:4px;width:100px;border-radius:2px;background:var(--accent);transform-origin:0 0;transition:transform .38s var(--out)}
 .pane{min-height:216px;display:flex;flex-direction:column;gap:12px;justify-content:center;animation:slide .38s var(--out) backwards}
 @keyframes slide{from{opacity:0;transform:translateX(var(--dir,24px))}}
+.tab,.pane>p{text-shadow:0 1px 8px rgba(var(--deep),.9),0 0 3px rgba(var(--deep),.8)}
 .pane>p,.pane>.btns,.pane>.chips,.pane>.paints{margin:0 var(--sr) 0 var(--sl)}
 .rail{overflow-anchor:none;display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-left:var(--sl);padding:6px var(--sr) 6px var(--sl);scrollbar-width:none;overscroll-behavior-x:contain}
 .rail.drag{scroll-snap-type:none;cursor:grabbing}.rail.drag *{pointer-events:none}

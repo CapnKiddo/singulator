@@ -10,8 +10,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="/shared/fonts.css?v=19">
-<link rel="stylesheet" href="/shared/ui.css?v=19">
+<link rel="stylesheet" href="/shared/fonts.css?v=20">
+<link rel="stylesheet" href="/shared/ui.css?v=20">
 <style>
 :root{--deep:20,12,30;--accent:#ff6a3d;--on:#1e0904}
 .run,.badge{background:rgba(62,40,78,.9)}.run.daily{background:#8a3a14}
@@ -43,8 +43,8 @@
 @media (max-width:760px){#results .resGrid{grid-template-columns:repeat(3,auto)}#order li{padding:4px 12px;font-size:15px}}
 .touching #speed{bottom:calc(var(--sb) + 190px)}
 @media (max-width:760px),(max-height:520px){#speed{width:128px;height:96px}#speed b{font-size:36px;top:34px;right:20px}#speed span{top:68px;font-size:13px;right:22px}#map{width:88px;height:88px}#cue{font-size:27px;top:16%}#toast2{top:calc(27% + 38px)}#pitch{width:min(480px,calc(100vw - 320px))}}
-@media (max-width:760px) and (orientation:portrait){#pitch{width:calc(100vw - 40px)}#speed{bottom:calc(var(--sb) + 66px)}#coach,.touching #coach{bottom:auto;top:34%}#toast{top:21%}#toast2{top:calc(21% + 38px)}#kbHelp{display:none}.touching #speed{bottom:calc(var(--sb) + 176px)}}
-@media (max-height:520px){#right{top:auto;bottom:calc(var(--sb) + 112px);transform:none;gap:5px}#coach{max-width:calc(100vw - 340px)}#cue{top:10%}.touching #speed{right:calc(var(--sr) + 172px);bottom:var(--sb)}.touching #coach{left:var(--sl);translate:0 0;bottom:auto;top:calc(var(--st) + 58px);align-items:flex-start;text-align:left;max-width:270px}#results .card{width:100%;max-width:none}#order{position:absolute;right:var(--sr);top:var(--st);width:min(320px,42vw);background:var(--panel);border-radius:16px;padding:10px;translate:0 0}#results .bigStars{font-size:44px}}
+@media (max-width:760px) and (orientation:portrait){#pitch{width:calc(100vw - 40px)}#speed{bottom:calc(var(--sb) + 66px)}#coach,.touching #coach{bottom:auto;top:34%}#toast{top:21%}#toast2{top:calc(21% + 38px)}#kbHelp{display:none}.touching #speed{bottom:auto;top:calc(var(--st) + 156px)}}
+@media (max-height:520px){#right{top:auto;bottom:calc(var(--sb) + 112px);transform:none;gap:5px}#coach{max-width:calc(100vw - 340px)}#cue{top:10%}.touching #speed{right:calc(var(--sr) + 104px);bottom:auto;top:calc(var(--st) + 52px)}.touching #coach{left:var(--sl);translate:0 0;bottom:auto;top:calc(var(--st) + 58px);align-items:flex-start;text-align:left;max-width:270px}#results .card{width:100%;max-width:none}#order{position:absolute;right:var(--sr);top:var(--st);width:min(320px,42vw);background:var(--panel);border-radius:16px;padding:10px;translate:0 0}#results .bigStars{font-size:44px}}
 @media (max-width:760px),(max-height:520px){#speed span{display:none}}
 </style>
 <style>@view-transition{navigation:auto}</style>
@@ -225,12 +225,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=19"></script>
-<script src="/vendor/three.min.js?v=19"></script>
-<script src="/shared/gfx.js?v=19"></script>
-<script src="/shared/ui.js?v=19"></script>
-<script src="/shared/player.js?v=19"></script>
-<script src="/shared/net.js?v=19"></script>
+<script src="/shared/safe.js?v=20"></script>
+<script src="/vendor/three.min.js?v=20"></script>
+<script src="/shared/gfx.js?v=20"></script>
+<script src="/shared/ui.js?v=20"></script>
+<script src="/shared/player.js?v=20"></script>
+<script src="/shared/net.js?v=20"></script>
 <script>
 (() => {
 'use strict';
@@ -1549,22 +1549,23 @@ function showResults() {
 $('rRetry').onclick = () => { if (run.net) { NET.status('room'); NET.open(); } else launch(run.id); }; $('rMenu').onclick = showMenu;
 $('rShare').onclick = async () => {
   const text = `I finished ${ord(run.place)} on ${run.def.name} in ${fmt(player.fin)}${S.mode === 'mic' ? ', driving with my voice' : ''}. 🏁 Racing Singulator`;
-  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === 'AbortError') return; }
-  try { await navigator.clipboard.writeText(text); $('rShare').textContent = 'Copied ✓'; } catch (e) { $('rShare').textContent = 'Couldn’t copy'; }
+  try { if (navigator.share) { await navigator.share({ text, url: 'https://singulator.co/racing/' }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text + ' https://singulator.co/racing/'); $('rShare').textContent = 'Copied ✓'; } catch (e) { $('rShare').textContent = 'Couldn’t copy'; }
 };
 function syncInputs() { // show the settings that belong to whoever is playing
   for (const [id, out, k] of [['setRange', 'oRange', 'turnRange'], ['setTrim', 'oTrim', 'trim'], ['setDead', 'oDead', 'dead'], ['setClimb', 'oClimb', 'volSens'], ['setVDead', 'oVDead', 'vDead'], ['setHelp', 'oHelp', 'help']]) { $(id).value = S[k]; $(out).textContent = S[k]; }
   for (const [id, k] of [['setAutoC', 'autoC'], ['setInv', 'invert'], ['setComp', 'comp'], ['setAutoLv', 'autoLv'], ['setLearn', 'learn'], ['setTricks', 'tricks']]) $(id).checked = S[k];
 }
 function syncPause() {
-  const mic = S.mode === 'mic'; $('vowelSets').hidden = !(mic && S.steer === 'vowel'); $('pitchSets').hidden = !(mic && S.steer === 'pitch');
+  const mic = S.mode === 'mic'; ['setClimb', 'setAutoLv', 'setLearn', 'setTricks'].forEach(id => { $(id).closest('.set').hidden = !mic; }); // these only matter to a voice
+  $('vowelSets').hidden = !(mic && S.steer === 'vowel'); $('pitchSets').hidden = !(mic && S.steer === 'pitch');
   $('oComp').textContent = S.comp ? `${S.slope.toFixed(2)}/dB` : 'off'; $('oLv').textContent = S.autoLv ? `${S.lvAdj >= 0 ? '+' : ''}${S.lvAdj.toFixed(1)} dB` : 'off'; $('oBias').textContent = S.autoC ? `${S.bias >= 0 ? '+' : ''}${S.bias.toFixed(1)} st` : 'off';
   $('calInfo').textContent = !mic ? IS_TOUCH ? 'You accelerate by yourself. ◀ ▶ steer, Drift brakes or drifts, Pew fires, Nitro boosts.' : '↑ gas, ← → steer, Shift drifts or brakes, Space fires, N uses nitro.' : S.steer === 'vowel' ? `Vowel steering. Room noise: ${S.floorDb.toFixed(0)} dB.` : `Pitch steering. Your range is ${noteName(S.low)} to ${noteName(S.high)}, so straight ahead is ${noteName(S.center)}.`;
 }
 function togglePause() {
   $('pauseTitle').textContent = run && run.net ? 'The race is still on' : 'Paused'; $('btnRestart').hidden = !!(run && run.net); $('btnQuit').textContent = run && run.net ? 'Leave race' : 'Garage';
   if (run && run.net) { if (phase === 'race') { const p = $('pause'); p.hidden = !p.hidden; if (!p.hidden) syncPause(); else { layoutStrip(); showHud(true); refreshSigns(); } } return; } // friends keep driving, so nothing stops
-  if (phase === 'race') { phase = 'pause'; syncPause(); $('pause').hidden = false; }
+  if (phase === 'race') { phase = 'pause'; clearToasts(); syncPause(); $('pause').hidden = false; }
   else if (phase === 'pause') { phase = 'race'; $('pause').hidden = true; layoutStrip(); showHud(true); refreshSigns(); if (player.fin) setTimeout(() => { if (phase === 'race' && player.fin) showResults(); }, 1200); }
 }
 $('pauseBtn').onclick = $('btnResume').onclick = togglePause; $('btnRestart').onclick = () => launch(run.id); $('btnQuit').onclick = showMenu;

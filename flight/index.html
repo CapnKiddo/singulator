@@ -16,8 +16,8 @@
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="stylesheet" href="/shared/fonts.css?v=19">
-<link rel="stylesheet" href="/shared/ui.css?v=19">
+<link rel="stylesheet" href="/shared/fonts.css?v=20">
+<link rel="stylesheet" href="/shared/ui.css?v=20">
 <style>
 #sing{left:50%;bottom:calc(74px + var(--sb));translate:-50% 0;display:flex;gap:10px;font-weight:700;font-size:22px;white-space:nowrap}
 #sing .lbl{color:var(--gold)}#singYou.ok{color:var(--good)}
@@ -222,12 +222,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=19"></script>
-<script src="/vendor/three.min.js?v=19"></script>
-<script src="/shared/gfx.js?v=19"></script>
-<script src="/shared/ui.js?v=19"></script>
-<script src="/shared/player.js?v=19"></script>
-<script src="/shared/net.js?v=19"></script>
+<script src="/shared/safe.js?v=20"></script>
+<script src="/vendor/three.min.js?v=20"></script>
+<script src="/shared/gfx.js?v=20"></script>
+<script src="/shared/ui.js?v=20"></script>
+<script src="/shared/player.js?v=20"></script>
+<script src="/shared/net.js?v=20"></script>
 <script>
 (() => {
 'use strict';
@@ -1870,7 +1870,7 @@ function syncInputs() { // show the settings that belong to whoever is playing
   for (const [id, k] of [['setAutoC', 'autoC'], ['setInv', 'invert'], ['setComp', 'comp'], ['setAutoLv', 'autoLv'], ['setLearn', 'learn'], ['setTricks', 'tricks']]) $(id).checked = S[k];
 }
 function syncPause() {
-  const mic = S.mode === 'mic';
+  const mic = S.mode === 'mic'; ['setClimb', 'setAutoLv', 'setLearn', 'setTricks'].forEach(id => { $(id).closest('.set').hidden = !mic; }); // these only matter to a voice
   $('vowelSets').hidden = !(mic && S.steer === 'vowel');
   $('pitchSets').hidden = !(mic && S.steer === 'pitch');
   $('oComp').textContent = S.comp ? `${S.slope.toFixed(2)}/dB` : 'off';
@@ -1885,7 +1885,7 @@ function syncPause() {
 function togglePause() {
   const net = !!(run && run.net); $('pauseTitle').textContent = net ? 'Your friends are still flying' : 'Paused'; $('btnRestart').hidden = net; $('btnQuit').textContent = net ? 'Leave flight' : 'Hangar';
   if (net) { if (phase === 'fly') { const p = $('pause'); p.hidden = !p.hidden; if (!p.hidden) syncPause(); else { layoutStrip(); showHud(true); } } return; } // nothing stops while friends are flying
-  if (phase === 'fly') { phase = 'pause'; syncPause(); $('pause').hidden = false; clipPause(true); }
+  if (phase === 'fly') { phase = 'pause'; clearToasts(); syncPause(); $('pause').hidden = false; clipPause(true); }
   else if (phase === 'pause') { phase = 'fly'; $('pause').hidden = true; layoutStrip(); showHud(true); clipPause(false); }
 }
 $('pauseBtn').onclick = togglePause;
