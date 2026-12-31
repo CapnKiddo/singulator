@@ -16,9 +16,8 @@
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/shared/ui.css">
+<link rel="stylesheet" href="/shared/fonts.css?v=18">
+<link rel="stylesheet" href="/shared/ui.css?v=18">
 <style>
 #sing{left:50%;bottom:calc(74px + var(--sb));translate:-50% 0;display:flex;gap:10px;font-weight:700;font-size:22px;white-space:nowrap}
 #sing .lbl{color:var(--gold)}#singYou.ok{color:var(--good)}
@@ -124,6 +123,7 @@
     <div id="calLive"></div>
     <div id="calErr"></div>
   </div>
+  <button class="go alt small" id="calSkip" style="position:absolute;margin:0;top:calc(14px + env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px))"></button>
 </div>
 
 <!-- Calibration check -->
@@ -234,10 +234,11 @@
   </div>
 </div>
 
-<script src="/vendor/three.min.js"></script>
-<script src="/shared/gfx.js"></script>
-<script src="/shared/ui.js"></script>
-<script src="/shared/net.js"></script>
+<script src="/shared/safe.js?v=18"></script>
+<script src="/vendor/three.min.js?v=18"></script>
+<script src="/shared/gfx.js?v=18"></script>
+<script src="/shared/ui.js?v=18"></script>
+<script src="/shared/net.js?v=18"></script>
 <script>
 (() => {
 'use strict';
@@ -250,7 +251,7 @@ const VOWELS = ['ooo', 'aah', 'eee'], VOWEL_CAL_VER = 4;
 const VOWEL_TAKES = { ooo: ['ooo', 'oooL'], aah: ['aah', 'soft', 'vloud'], eee: ['eee', 'eeeL'] };
 const store = {
   get(k, d) { try { const v = localStorage.getItem('voxwing.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('voxwing.' + k, JSON.stringify(v)); } catch (e) {} }
+  set(k, v) { return SAFE.save('voxwing.' + k, v); }
 };
 
 /* ---------------- settings & state ---------------- */
@@ -263,10 +264,10 @@ const S = {
   soft: -8, loud: 8, volSens: 1, autoLv: true, lvAdj: 0, varV: {}, pvar: null, outlier: 8, vowelCalVer: 0,
   takes: {}, loudV: {}, pewJump: 10, pewMin: 14, pewDur: 450, learn: true
 };
-const PROFILE_KEYS = ['steer', 'cal', 'center', 'refDb', 'floorDb', 'slope', 'T', 'refV', 'tau', 'turnRange', 'trim', 'pitchCalVer', 'low', 'high', 'soft', 'loud', 'varV', 'outlier', 'vowelCalVer', 'takes', 'volSens', 'loudV', 'pewJump', 'pewMin', 'pewDur', 'learn'];
+const PROFILE_KEYS = ['steer', 'cal', 'center', 'refDb', 'floorDb', 'slope', 'T', 'refV', 'tau', 'turnRange', 'trim', 'pitchCalVer', 'low', 'high', 'soft', 'loud', 'varV', 'outlier', 'vowelCalVer', 'takes', 'volSens', 'loudV', 'pewJump', 'pewMin', 'pewDur', 'learn', 'invert', 'comp', 'tricks', 'vDead', 'dead', 'autoLv', 'autoC'];
 const S_DEF = JSON.parse(JSON.stringify(S));
 // Pilots: one saved voice profile per person, so a phone can be shared
-const PILOTS = store.get('pilots', null) || (() => {
+const PILOTS = (p => p && Array.isArray(p.names) && p.names.length && p.names.every(n => typeof n === 'string') && p.names.includes(p.active) ? p : null)(store.get('pilots', null)) || (() => {
   const p = { names: ['Me'], active: 'Me' };
   store.set('profile:Me', store.get('profile', {})); if (store.get('tutDone', false)) store.set('tutDone:Me', true);
   store.set('pilots', p); return p;
@@ -275,10 +276,10 @@ function loadPilot(name) {
   PILOTS.active = name; store.set('pilots', PILOTS);
   const def = JSON.parse(JSON.stringify(S_DEF));
   PROFILE_KEYS.forEach(k => { S[k] = def[k]; });
-  Object.assign(S, store.get('profile:' + name, {}));
+  Object.assign(S, SAFE.profile(store.get('profile:' + name, {}), def));
   if (S.cal.pitch && S.pitchCalVer !== 2) S.cal.pitch = false; // older single-note pitch calibration: redo it
   if (S.cal.vowel && S.vowelCalVer !== VOWEL_CAL_VER) S.cal.vowel = false; // older calibrations could record the previous vowel into the next step: redo it
-  S.steer = S.steer || 'vowel';
+  try { computePvar(); syncInputs(); } catch (e) {} // nor do these at boot
   try { A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; A.envS = null; } catch (e) {} // A doesn't exist yet at boot
 }
 loadPilot(PILOTS.active);
@@ -310,17 +311,9 @@ const A = { db: -100, dbS: -100, voiced: false, freq: 0, semisS: 0, lastVoiced: 
             env: null, envS: null, w: { ooo: 0, aah: 1, eee: 0 }, vturnS: 0,
             recent: [], vib: [], vibHits: 0, lastLoud: -1e9, burst: null, dbHist: [] };
 
-async function initMic() {
-  const stream = micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  actx = new (window.AudioContext || window.webkitAudioContext)();
-  await actx.resume();
-  sr = actx.sampleRate;
-  const src = actx.createMediaStreamSource(stream);
-  const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 55;
-  analyser = actx.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0;
-  src.connect(hp); hp.connect(analyser);
-  tbuf = new Float32Array(analyser.fftSize);
-  fbuf = new Float32Array(analyser.frequencyBinCount);
+async function initMic() { // opening, errors, unplugged headsets and muted microphones are handled in shared/safe.js
+  const m = await SAFE.mic(); micStream = m.stream; actx = m.ctx; analyser = m.analyser; sr = actx.sampleRate;
+  tbuf = new Float32Array(analyser.fftSize); fbuf = new Float32Array(analyser.frequencyBinCount);
 }
 
 // YIN pitch detection (verified offline: exact 82–880 Hz, rejects noise)
@@ -414,9 +407,11 @@ function vibratoNow() {
 const EV = { roll: false, fire: false }; // one-frame events from the voice
 function analyze(now) {
   if (!analyser) return;
+  if (!SAFE.micOn()) { SAFE.micStalled(now); A.voiced = false; A.db = A.dbS = -100; A.vturnS *= 0.85; A.semisS *= 0.85; A.burst = null; EV.roll = EV.fire = false; return; } // paused by the phone: don't keep steering on the last sound
   analyser.getFloatTimeDomainData(tbuf);
   analyser.getFloatFrequencyData(fbuf);
   let ss = 0; for (let i = 0; i < tbuf.length; i++) ss += tbuf[i] * tbuf[i];
+  SAFE.micTick(now, ss === 0);
   A.db = 20 * Math.log10(Math.sqrt(ss / tbuf.length) + 1e-9);
   A.dbS += (A.db - A.dbS) * 0.25;
 
@@ -536,7 +531,7 @@ function sfxUpdate() {
 function setSound(on) { SFX.on = on; store.set('sound', on); $('setSound').checked = on; if (SFX.master) SFX.master.gain.setTargetAtTime(on ? 0.8 : 0, SFX.ctx.currentTime, 0.05); }
 
 /* ---------------- replay clips (opt-in; kept in memory on this device until shared) ---------------- */
-const CLIP = { on: store.get('clips', false), rec: null, blob: null, mime: '', cv: null, g: null, vtrack: null, dest: null, micHooked: false, flash: null };
+const CLIP = { on: store.get('clips', false), rec: null, blob: null, mime: '', cv: null, g: null, vtrack: null, dest: null, micHooked: null, flash: null };
 const CLIP_OK = !!(window.MediaRecorder && HTMLCanvasElement.prototype.captureStream);
 function clipMime() {
   for (const m of ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,opus', 'video/mp4;codecs=avc1,opus', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'])
@@ -558,7 +553,7 @@ function clipStart() {
     const st = CLIP.cv.captureStream(30); CLIP.vtrack = st.getVideoTracks()[0];
     if (SFX.ctx) {
       if (!CLIP.dest) { CLIP.dest = SFX.ctx.createMediaStreamDestination(); SFX.master.connect(CLIP.dest); }
-      if (micStream && !CLIP.micHooked) { SFX.ctx.createMediaStreamSource(micStream).connect(CLIP.dest); CLIP.micHooked = true; } // to the clip only, never the speakers
+      if (micStream && CLIP.micHooked !== micStream) { SFX.ctx.createMediaStreamSource(micStream).connect(CLIP.dest); CLIP.micHooked = micStream; } // to the clip only, never the speakers
       CLIP.dest.stream.getAudioTracks().forEach(t => st.addTrack(t));
     }
     CLIP.mime = clipMime();
@@ -891,8 +886,9 @@ const P = { safe: 0, pos: new THREE.Vector3(0, 60, 0), yaw: 0, vy: 0, turn: 0, s
 const fwdOf = yaw => new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
 const rightOf = yaw => new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
 const keys = {};
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 addEventListener('keydown', e => {
-  keys[e.code] = true;
+  if (e.repeat) return; keys[e.code] = true;
   if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
   if (e.code === 'KeyM') setSound(!SFX.on);
   if (phase === 'fly' && S.mode === 'kb') { if (e.code === 'Space') { e.preventDefault(); fire(performance.now()); } if (e.code === 'KeyR') startRoll(performance.now()); }
@@ -1485,11 +1481,17 @@ const STEPS = { vowel: ['quiet', 'aah', 'ooo', 'eee', 'soft', 'vloud', 'oooL', '
 const NEED = { low: 1000, high: 1000, center: 1200, loud: 800, aah: 1400, ooo: 1400, eee: 1400, soft: 800, vloud: 800, oooL: 800, eeeL: 800 }; // ms of steady voice
 const CAL = { tries: {}, bad: {}, seen: [], redoMsg: '', armed: true, ms: 0, last: 0, list: [], i: 0, t0: 0, readyUntil: 0, frames: [], full: true, single: false };
 
+// Leaving calibration halfway puts the last saved voice back, never a half-recorded one
+function calibUndo() { if (!CAL.saved) return; Object.assign(S, JSON.parse(CAL.saved)); CAL.saved = null; computePvar(); syncInputs(); }
+$('calSkip').onclick = () => { calibUndo(); if (!S.cal[S.steer]) S.mode = 'kb'; showMenu(); };
 function startCalib(steer, quick, single) {
+  CAL.saved = JSON.stringify(Object.fromEntries(PROFILE_KEYS.map(k => [k, S[k]])));
   S.steer = steer;
   phase = 'calib'; showHud(false); hideOverlays();
+  setTimeout(SAFE.arm, 0);
   $('calib').hidden = false;
-  CAL.single = !!single; CAL.full = !quick && !single;
+  CAL.single = !!single; CAL.full = !quick && !single; CAL.pw = null; CAL.warn = ''; CAL.noisy = 0; CAL.misses = 0;
+  $('calSkip').textContent = S.cal[steer] ? 'Cancel' : IS_TOUCH ? 'Skip, use touch controls' : 'Skip, use the keyboard';
   CAL.tries = {}; CAL.bad = {}; CAL.redoMsg = ''; CAL.last = 0;
   CAL.list = single ? [single] : quick ? ['quiet'] : STEPS[steer]; CAL.i = 0;
   enterStep(performance.now(), false);
@@ -1500,11 +1502,15 @@ function enterStep(now, withPause) {
   $('calStep').textContent = CAL.single ? 'Re-recording one step' : CAL.full ? `${S.steer === 'vowel' ? 'Vowel' : 'Pitch'} calibration · step ${CAL.i + 1} of ${CAL.list.length}` : 'Welcome back · using your saved voice';
   $('calTitle').textContent = info.title; $('calText').textContent = info.text;
   $('calFill').style.width = '0%'; $('calErr').textContent = CAL.redoMsg; CAL.redoMsg = '';
-  CAL.armed = key === 'quiet'; CAL.hushAt = CAL.onAt = 0; CAL.waitAt = now; CAL.ms = 0; CAL.seen = [];
+  CAL.armed = key === 'quiet'; CAL.hushAt = CAL.onAt = 0; CAL.waitAt = now; CAL.ms = 0; CAL.seen = []; CAL.heard = -200; CAL.room = [];
 }
 function finishStep(now) {
   const key = CAL.list[CAL.i], fr = CAL.frames;
-  if (key === 'quiet') S.floorDb = median(fr.map(f => f.db));
+  if (key === 'quiet') {
+    const q = fr.map(f => f.db).sort((x, y) => x - y), at = p => q[Math.floor((q.length - 1) * p)], uneven = at(0.8) - at(0.2) > 14;
+    if (uneven && CAL.noisy++ < 2) { CAL.redoMsg = 'I heard something. Let’s try the quiet step again.'; enterStep(now, true); return; }
+    S.floorDb = clamp(at(uneven ? 0.2 : 0.5), -90, -20); // someone talking must not count as the room's own noise
+  }
   else if (key === 'center') { S.center = median(fr.map(f => f.f)); S.refDb = median(fr.map(f => f.db)); }
   else if (key === 'low') { S.low = median(fr.map(f => f.f)); CAL.lowDb = median(fr.map(f => f.db)); }
   else if (key === 'high') {
@@ -1571,7 +1577,7 @@ function finishStep(now) {
     if (S.steer === 'vowel') S.vowelCalVer = VOWEL_CAL_VER;
   }
   A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; S.lvAdj = 0;
-  saveProfile();
+  CAL.saved = null; saveProfile(); SAFE.keep();
   if (CAL.full || CAL.single) showCheck(); else showMenu();
   if (warn) toast2(warn, 'var(--bad)');
   if (alikeMsg) $('ckTestTxt').textContent = alikeMsg;
@@ -1619,6 +1625,9 @@ function recomputeVowel() {
 }
 function calibTick(now) {
   const key = CAL.list[CAL.i];
+  if (!SAFE.micOn()) { CAL.off = true; $('calLive').textContent = 'Tap the screen to turn the microphone on'; return; }
+  if (CAL.off) { CAL.off = false; enterStep(now, true); }
+  CAL.heard = Math.max(CAL.heard, A.db); if (key !== 'quiet') CAL.room.push(A.db);
   // Wait for the last sound to end before listening for this one, or the old vowel gets recorded as the new one
   if (!CAL.armed) {
     if (A.voiced) CAL.hushAt = 0; else CAL.hushAt = CAL.hushAt || now;
@@ -1656,7 +1665,10 @@ function calibTick(now) {
   if (p >= 1) { finishStep(now); return; }
   if (now - CAL.t0 > 10000) {
     if (key === 'loud' || key === 'soft' || LOUDKEYS.includes(key)) { finishStep(now); return; }
-    $('calErr').textContent = 'Couldn’t lock onto a steady note. Sing a little louder and hold one pitch. Trying again…';
+    // the quiet step may have caught a noise that is gone now, which would make every note look too soft
+    const low = CAL.room.sort((x, y) => x - y)[Math.floor(CAL.room.length * 0.1)], faint = CAL.heard < S.floorDb + 14; if (low < S.floorDb) S.floorDb = clamp(low, -90, -20);
+    CAL.misses++; CAL.heard = -200; CAL.room = [];
+    $('calErr').textContent = faint ? 'I can barely hear you. Move closer to the microphone, or check that it isn’t covered or muted.' : CAL.misses > 1 ? 'Still no steady note. Hold one long note, like humming a single key on a piano. A quieter room helps too.' : 'Couldn’t lock onto a steady note. Sing a little louder and hold one pitch. Trying again…';
     CAL.t0 = now; CAL.frames = []; CAL.ms = 0;
   }
 }
@@ -1735,7 +1747,7 @@ $('ckTest').onclick = () => { Object.assign(TEST, { on: true, seq: ['ooo', 'aah'
 $('ckFly').onclick = () => { if (S.mode === 'mic' && !store.get(tutKey(), false) && !NET.pending) startRun('tut'); else showMenu(); };
 
 /* ---------------- menus, runs, results ---------------- */
-const bests = store.get('bests', {});
+const bests = SAFE.records(store.get('bests', {}));
 const SKYCSS = { sunset: ['#22418f', '#c56a90', '#ffb884'], day: ['#1b62cf', '#6fb6f2', '#d4ecfc'], dawn: ['#4461b4', '#cd93c6', '#ffd9c2'], night: ['#0a1234', '#1d3170', '#4a62a6'] };
 const picBg = sky => `<i style="background:linear-gradient(${SKYCSS[sky] || SKYCSS.sunset})">`, SEA = c => `<path d="M0 86Q40 80 80 86T160 86T240 86V104H0Z" fill="${c}"/>`;
 function songPic(s) { // the melody itself, drawn as the rings you will fly
@@ -1781,7 +1793,7 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (phase === 'fly' && !run.net) togglePause(); }
-  else { if (actx) actx.resume(); if (SFX.ctx) SFX.ctx.resume(); if (phase === 'fly' || phase === 'pause') keepAwake(); }
+  else { if (phase === 'calib') enterStep(performance.now(), true); if (phase === 'fly' || phase === 'pause') keepAwake(); }
 });
 const TABS = UI.tabs($('tabs')); document.querySelectorAll('.rail').forEach(UI.rail);
 $('mVoice').onclick = () => startMic('vowel');
@@ -1791,6 +1803,7 @@ function launch(id) { // start under a screen wipe so building the course never 
   UI.wipe(s ? s.name : id === 'tut' ? 'First Flight' : 'Free Flight', s ? id === 'daily' ? 'Today’s course' : `${s.notes.length} notes` : id === 'tut' ? 'Learn the controls' : `${PARTY.on ? 60 : FREE_SECONDS} seconds`, () => startRun(id));
 }
 function startRun(id, net) {
+  setTimeout(SAFE.arm, 0);
   keepAwake();
   if (IS_MOBILE && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   if (IS_MOBILE && innerHeight > innerWidth && !tipped) { tipped = true; setTimeout(() => toast2('Tip: turn your phone sideways for a wider view', 'var(--ink)'), 1300); }
@@ -1811,7 +1824,7 @@ function startRun(id, net) {
 }
 function endRun() {
   if (run.ended) return; run.ended = true;
-  setTimeout(() => showResults(), run.type === 'free' ? 300 : run.song && run.song.festive ? 2800 : 900);
+  const mine = run; setTimeout(function done() { if (run !== mine) return; if (phase === 'fly') showResults(); else if (phase === 'pause') setTimeout(done, 300); }, run.type === 'free' ? 300 : run.song && run.song.festive ? 2800 : 900);
 }
 function showResults() {
   if (S.mode === 'mic') saveProfile(); // keep what was learned in flight
@@ -1867,6 +1880,10 @@ $('rRetry').onclick = () => { if (run.net) { NET.status('room'); NET.open(); } e
 $('rMenu').onclick = () => { if (run && run.party && PARTY.on) partyNext(); else showMenu(); };
 $('rClip').onclick = shareClip; $('rShare').onclick = shareScore; $('rClipOn').onclick = () => { setClips(true); $('rClipTip').hidden = true; toast2('Replay clips on for your next flight', 'var(--good)'); };
 
+function syncInputs() { // show the settings that belong to whoever is playing
+  for (const [id, out, k] of [['setRange', 'oRange', 'turnRange'], ['setTrim', 'oTrim', 'trim'], ['setDead', 'oDead', 'dead'], ['setClimb', 'oClimb', 'volSens'], ['setVDead', 'oVDead', 'vDead']]) { $(id).value = S[k]; $(out).textContent = S[k]; }
+  for (const [id, k] of [['setAutoC', 'autoC'], ['setInv', 'invert'], ['setComp', 'comp'], ['setAutoLv', 'autoLv'], ['setLearn', 'learn'], ['setTricks', 'tricks']]) $(id).checked = S[k];
+}
 function syncPause() {
   const mic = S.mode === 'mic';
   $('vowelSets').hidden = !(mic && S.steer === 'vowel');
@@ -1896,13 +1913,21 @@ $('mSwitch').onclick = () => {
   const next = S.steer === 'vowel' ? 'pitch' : 'vowel';
   if (S.cal[next]) { S.steer = next; saveProfile(); showMenu(); } else startCalib(next, false);
 };
+let micBusy = false;
 async function startMic(steer) {
-  sfxInit();
-  try {
-    if (!analyser) await initMic();
-    S.mode = 'mic'; hideOverlays();
-    startCalib(steer, !!S.cal[steer]);
-  } catch (e) { const m = $('micErr'); m.hidden = false; m.textContent = 'The microphone isn’t available (' + (e.name || e.message) + '). Check the browser’s mic permission for this page, or use keyboard mode.'; }
+  if (micBusy) return; micBusy = true; sfxInit(); const m = $('micErr'), slow = setTimeout(() => { m.hidden = false; m.textContent = 'Tap “Allow” so the game can hear you.'; }, 700);
+  try { await initMic(); m.hidden = true; S.mode = 'mic'; hideOverlays(); startCalib(steer, !!S.cal[steer]); }
+  catch (e) { hideOverlays(); $('intro').hidden = false; phase = 'intro'; m.hidden = false; m.textContent = SAFE.micError(e); m.scrollIntoView({ block: 'nearest' }); }
+  finally { clearTimeout(slow); micBusy = false; }
+}
+function byHand() { // carry on without the microphone, from wherever the player is
+  S.mode = 'kb'; if (phase === 'calib' || phase === 'check') { calibUndo(); showMenu(); } else if (phase === 'fly') { layoutStrip(); showHud(true); } else if (phase === 'menu') showMenu(); syncPause();
+}
+async function micLost() { // it stopped in the middle of things: get it back quietly, or say so and offer another way to play
+  A.voiced = false; A.db = A.dbS = -100; A.vturnS = A.semisS = 0; A.burst = null; micStream = null; if (S.mode !== 'mic') return;
+  if (document.hidden) { document.addEventListener('visibilitychange', micLost, { once: true }); return; }
+  try { await initMic(); if (phase === 'calib') enterStep(performance.now(), true); toast2('Microphone is back', 'var(--good)'); }
+  catch (e) { if (phase === 'fly' && !run.net) togglePause(); SAFE.notice('mic', SAFE.micError(e), [['Try again', micLost], [IS_TOUCH ? 'Use touch controls' : 'Use the keyboard', byHand]]); }
 }
 $('btnVowel').onclick = () => startMic('vowel');
 $('btnPitch').onclick = () => startMic('pitch');
@@ -1927,19 +1952,20 @@ if (S.cal.vowel || S.cal.pitch) {
 }
 const bind = (id, out, key) => { const el = $(id); el.oninput = () => { S[key] = +el.value; $(out).textContent = el.value; layoutStrip(); }; };
 bind('setRange', 'oRange', 'turnRange'); bind('setTrim', 'oTrim', 'trim');
-['setRange', 'setTrim'].forEach(id => $(id).addEventListener('change', saveProfile));
+['setRange', 'setTrim', 'setDead', 'setVDead'].forEach(id => $(id).addEventListener('change', saveProfile));
 $('setTrim').value = S.trim; $('oTrim').textContent = S.trim; $('setRange').value = S.turnRange; $('oRange').textContent = S.turnRange;
-$('setAutoC').onchange = e => { S.autoC = e.target.checked; S.bias = 0; syncPause(); }; bind('setDead', 'oDead', 'dead'); bind('setClimb', 'oClimb', 'volSens'); bind('setVDead', 'oVDead', 'vDead');
-$('setInv').onchange = e => { S.invert = e.target.checked; layoutStrip(); };
-$('setComp').onchange = e => { S.comp = e.target.checked; syncPause(); };
+$('setAutoC').onchange = e => { S.autoC = e.target.checked; S.bias = 0; syncPause(); saveProfile(); }; bind('setDead', 'oDead', 'dead'); bind('setClimb', 'oClimb', 'volSens'); bind('setVDead', 'oVDead', 'vDead');
+$('setInv').onchange = e => { S.invert = e.target.checked; layoutStrip(); saveProfile(); };
+$('setComp').onchange = e => { S.comp = e.target.checked; syncPause(); saveProfile(); };
 $('setSound').checked = SFX.on; $('setSound').onchange = e => setSound(e.target.checked);
 $('setClips').checked = CLIP.on; $('setClips').onchange = e => setClips(e.target.checked); if (!CLIP_OK) $('setClips').closest('.set').hidden = true;
 $('setGuide').checked = SFX.guide; $('setGuide').onchange = e => { SFX.guide = e.target.checked; store.set('guide2', SFX.guide); };
 $('setClimb').value = S.volSens; $('oClimb').textContent = S.volSens;
 $('setClimb').addEventListener('change', saveProfile);
-$('setAutoLv').onchange = e => { S.autoLv = e.target.checked; S.lvAdj = 0; syncPause(); };
+$('setAutoLv').onchange = e => { S.autoLv = e.target.checked; S.lvAdj = 0; syncPause(); saveProfile(); };
 $('setLearn').checked = S.learn; $('setLearn').onchange = e => { S.learn = e.target.checked; saveProfile(); };
-$('setTricks').onchange = e => { S.tricks = e.target.checked; showHud(true); };
+$('setTricks').onchange = e => { S.tricks = e.target.checked; showHud(true); saveProfile(); };
+syncInputs();
 
 
 /* ---------------- pilots ---------------- */
@@ -2128,6 +2154,7 @@ function clearIdle() { // the menu flight circles over open water
   for (const o of islands) { const u = o.userData, dx = o.position.x - cx, dz = o.position.z - cz, d = Math.hypot(dx, dz) || 1, need = u.r + 60; if (Math.abs(d - R) > need) continue; const k = (R + need) / d; o.position.x = cx + dx * k; o.position.z = cz + dz * k; u.px = u.pz = 0; }
 }
 function frame(now) {
+  requestAnimationFrame(frame); // first, so one bad frame can never freeze the game
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   X.tick(now); X.watch(now, phase !== 'pause' && !UI.busy, resize);
   if (S.mode === 'mic' && (phase === 'calib' || phase === 'fly' || phase === 'check')) analyze(now);
@@ -2172,10 +2199,18 @@ function frame(now) {
   camera.up.set(0, 1, 0); camera.lookAt(lA); if (!CALM) camera.rotateZ(-P.turn * 0.13 * m);
   X.render(camera);
   if (phase === 'fly') { hud(); clipFrame(now); }
-  requestAnimationFrame(frame);
 }
 applyPaint(store.get('paint', 'classic')); clearIdle();
 if (NET.pending) { const p = document.createElement('p'); p.className = 'tip warn'; p.textContent = 'A friend invited you to fly. Choose how you’ll fly, and you’ll join their room next.'; $('micErr').before(p); }
+SAFE.graphics($('gl'));
+SAFE.init({
+  hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, sound: () => SFX.ctx, halt: () => { if (phase === 'fly' && !run.net) togglePause(); },
+  home: () => $('room').hidden && (!$('intro').hidden || !$('menu').hidden),
+  back() {
+    if (NET.back()) return;
+    if (phase === 'fly') togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
+  }
+});
 requestAnimationFrame(frame);
 
 window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, X, camera, startRun, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, friends, get phase() { return phase; }, get ghostVis() { return ghost.visible; }, ghost, ghostTag };

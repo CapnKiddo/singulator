@@ -10,9 +10,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,700;1,700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/shared/ui.css">
+<link rel="stylesheet" href="/shared/fonts.css?v=18">
+<link rel="stylesheet" href="/shared/ui.css?v=18">
 <style>
 :root{--deep:20,12,30;--accent:#ff6a3d;--on:#1e0904}
 .run,.badge{background:rgba(62,40,78,.9)}.run.daily{background:#8a3a14}
@@ -141,6 +140,7 @@
     <div id="calLive"></div>
     <div id="calErr"></div>
   </div>
+  <button class="go alt small" id="calSkip" style="position:absolute;margin:0;top:calc(14px + env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px))"></button>
 </div>
 
 <!-- Calibration check -->
@@ -225,10 +225,11 @@
   </div>
 </div>
 
-<script src="vendor/three.min.js"></script>
-<script src="/shared/gfx.js"></script>
-<script src="/shared/ui.js"></script>
-<script src="/shared/net.js"></script>
+<script src="/shared/safe.js?v=18"></script>
+<script src="/vendor/three.min.js?v=18"></script>
+<script src="/shared/gfx.js?v=18"></script>
+<script src="/shared/ui.js?v=18"></script>
+<script src="/shared/net.js?v=18"></script>
 <script>
 (() => {
 'use strict';
@@ -241,7 +242,7 @@ const VOWELS = ['ooo', 'aah', 'eee'], VOWEL_CAL_VER = 4;
 const VOWEL_TAKES = { ooo: ['ooo', 'oooL'], aah: ['aah', 'soft', 'vloud'], eee: ['eee', 'eeeL'] };
 const mkStore = p => ({
   get(k, d) { try { const v = localStorage.getItem(p + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(p + k, JSON.stringify(v)); } catch (e) {} }
+  set(k, v) { return SAFE.save(p + k, v); }
 });
 const store = mkStore('racing.');
 
@@ -255,16 +256,15 @@ const S = {
   soft: -8, loud: 8, volSens: 1, autoLv: true, lvAdj: 0, varV: {}, pvar: null, outlier: 8, vowelCalVer: 0,
   takes: {}, loudV: {}, pewJump: 10, pewMin: 14, pewDur: 450, learn: true, help: 0.5
 };
-const PROFILE_KEYS = ['steer', 'cal', 'center', 'refDb', 'floorDb', 'slope', 'T', 'refV', 'tau', 'turnRange', 'trim', 'pitchCalVer', 'low', 'high', 'soft', 'loud', 'varV', 'outlier', 'vowelCalVer', 'takes', 'volSens', 'loudV', 'pewJump', 'pewMin', 'pewDur', 'learn', 'help'];
+const PROFILE_KEYS = ['steer', 'cal', 'center', 'refDb', 'floorDb', 'slope', 'T', 'refV', 'tau', 'turnRange', 'trim', 'pitchCalVer', 'low', 'high', 'soft', 'loud', 'varV', 'outlier', 'vowelCalVer', 'takes', 'volSens', 'loudV', 'pewJump', 'pewMin', 'pewDur', 'learn', 'help', 'invert', 'comp', 'tricks', 'vDead', 'dead', 'autoLv', 'autoC'];
 (() => { // without a current profile of our own, start from the one Flight Singulator saved on this device (read only)
   const flight = mkStore('voxwing.'), who = (flight.get('pilots', null) || {}).active;
   const current = p => { // drop calibrations made by an older version
-    if (!p) return null; const cal = p.cal || {};
+    if (!p) return null; p = SAFE.profile(p, S); const cal = p.cal;
     return { ...p, cal: { vowel: !!cal.vowel && p.vowelCalVer === VOWEL_CAL_VER, pitch: !!cal.pitch && p.pitchCalVer === 2 } };
   };
   const own = current(store.get('profile', null)), fly = who && current(flight.get('profile:' + who, null)), ready = p => p && (p.cal.vowel || p.cal.pitch);
   Object.assign(S, (ready(own) || !ready(fly) ? own : { ...fly, help: own ? own.help ?? S.help : S.help }) || {});
-  S.steer = S.steer || 'vowel';
 })();
 const saveProfile = () => store.set('profile', Object.fromEntries(PROFILE_KEYS.map(k => [k, S[k]])));
 const CALM = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -277,17 +277,9 @@ const A = { db: -100, dbS: -100, voiced: false, freq: 0, semisS: 0, lastVoiced: 
             env: null, envS: null, w: { ooo: 0, aah: 1, eee: 0 }, vturnS: 0,
             recent: [], vib: [], vibHits: 0, lastLoud: -1e9, burst: null, dbHist: [] };
 
-async function initMic() {
-  const stream = micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-  actx = new (window.AudioContext || window.webkitAudioContext)();
-  await actx.resume();
-  sr = actx.sampleRate;
-  const src = actx.createMediaStreamSource(stream);
-  const hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 55;
-  analyser = actx.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0;
-  src.connect(hp); hp.connect(analyser);
-  tbuf = new Float32Array(analyser.fftSize);
-  fbuf = new Float32Array(analyser.frequencyBinCount);
+async function initMic() { // opening, errors, unplugged headsets and muted microphones are handled in shared/safe.js
+  const m = await SAFE.mic(); micStream = m.stream; actx = m.ctx; analyser = m.analyser; sr = actx.sampleRate;
+  tbuf = new Float32Array(analyser.fftSize); fbuf = new Float32Array(analyser.frequencyBinCount);
 }
 
 // YIN pitch detection (verified offline: exact 82–880 Hz, rejects noise)
@@ -381,9 +373,11 @@ function vibratoNow() {
 const EV = { roll: false, fire: false }; // one-frame events from the voice
 function analyze(now) {
   if (!analyser) return;
+  if (!SAFE.micOn()) { SAFE.micStalled(now); A.voiced = false; A.db = A.dbS = -100; A.vturnS *= 0.85; A.semisS *= 0.85; A.burst = null; EV.roll = EV.fire = false; return; } // paused by the phone: don't keep steering on the last sound
   analyser.getFloatTimeDomainData(tbuf);
   analyser.getFloatFrequencyData(fbuf);
   let ss = 0; for (let i = 0; i < tbuf.length; i++) ss += tbuf[i] * tbuf[i];
+  SAFE.micTick(now, ss === 0);
   A.db = 20 * Math.log10(Math.sqrt(ss / tbuf.length) + 1e-9);
   A.dbS += (A.db - A.dbS) * 0.25;
 
@@ -873,7 +867,7 @@ function soloGrid() { // the usual five rivals, after a race with friends
   RIVALS.forEach(([name, c, st], i) => dressCar(rivals[i], name, c, st)); cars = [player, ...rivals]; cars.forEach(c => { c.mesh.visible = true; c.remote = c.human = false; c.net = null; c.safe = 0; }); applyPaint(store.get('paint', 'ember'));
 }
 function dressCar(r, name, c, st) { r.name = name; r.color = c; r.mesh.userData.paint.color.setHex(c); r.mesh.userData.trim.color.setHex(st); if (r.tag) { r.mesh.remove(r.tag); r.tag.material.map.dispose(); r.tag.material.dispose(); r.tag = null; } r.mesh.userData.flames.forEach(f => { f.visible = false; }); }
-const bests = store.get('bests', {});
+const bests = SAFE.records(store.get('bests', {}));
 const totalStars = () => Object.values(bests).reduce((s, b) => s + (b.stars || 0), 0);
 function applyPaint(id) { const p = PAINTS.find(x => x.id === id) || PAINTS[0]; player.color = p.c; player.mesh.userData.paint.color.setHex(p.c); player.mesh.userData.trim.color.setHex(p.s); store.set('paint', p.id); }
 function paintMenu() {
@@ -1211,11 +1205,17 @@ const STEPS = { vowel: ['quiet', 'aah', 'ooo', 'eee', 'soft', 'vloud', 'oooL', '
 const NEED = { low: 1000, high: 1000, center: 1200, loud: 800, aah: 1400, ooo: 1400, eee: 1400, soft: 800, vloud: 800, oooL: 800, eeeL: 800 }; // ms of steady voice
 const CAL = { tries: {}, bad: {}, seen: [], redoMsg: '', armed: true, ms: 0, last: 0, list: [], i: 0, t0: 0, readyUntil: 0, frames: [], full: true, single: false };
 
+// Leaving calibration halfway puts the last saved voice back, never a half-recorded one
+function calibUndo() { if (!CAL.saved) return; Object.assign(S, JSON.parse(CAL.saved)); CAL.saved = null; computePvar(); syncInputs(); }
+$('calSkip').onclick = () => { calibUndo(); if (!S.cal[S.steer]) S.mode = 'kb'; showMenu(); };
 function startCalib(steer, quick, single) {
+  CAL.saved = JSON.stringify(Object.fromEntries(PROFILE_KEYS.map(k => [k, S[k]])));
   S.steer = steer;
   phase = 'calib'; showHud(false); hideOverlays();
+  setTimeout(SAFE.arm, 0);
   $('calib').hidden = false;
-  CAL.single = !!single; CAL.full = !quick && !single;
+  CAL.single = !!single; CAL.full = !quick && !single; CAL.pw = null; CAL.warn = ''; CAL.noisy = 0; CAL.misses = 0;
+  $('calSkip').textContent = S.cal[steer] ? 'Cancel' : IS_TOUCH ? 'Skip, use touch controls' : 'Skip, use the keyboard';
   CAL.tries = {}; CAL.bad = {}; CAL.redoMsg = ''; CAL.last = 0;
   CAL.list = single ? [single] : quick ? ['quiet'] : STEPS[steer]; CAL.i = 0;
   enterStep(performance.now(), false);
@@ -1226,11 +1226,15 @@ function enterStep(now, withPause) {
   $('calStep').textContent = CAL.single ? 'Re-recording one step' : CAL.full ? `${S.steer === 'vowel' ? 'Vowel' : 'Pitch'} calibration · step ${CAL.i + 1} of ${CAL.list.length}` : 'Welcome back · using your saved voice';
   $('calTitle').textContent = info.title; $('calText').textContent = info.text;
   $('calFill').style.width = '0%'; $('calErr').textContent = CAL.redoMsg; CAL.redoMsg = '';
-  CAL.armed = key === 'quiet'; CAL.hushAt = CAL.onAt = 0; CAL.waitAt = now; CAL.ms = 0; CAL.seen = [];
+  CAL.armed = key === 'quiet'; CAL.hushAt = CAL.onAt = 0; CAL.waitAt = now; CAL.ms = 0; CAL.seen = []; CAL.heard = -200; CAL.room = [];
 }
 function finishStep(now) {
   const key = CAL.list[CAL.i], fr = CAL.frames;
-  if (key === 'quiet') S.floorDb = median(fr.map(f => f.db));
+  if (key === 'quiet') {
+    const q = fr.map(f => f.db).sort((x, y) => x - y), at = p => q[Math.floor((q.length - 1) * p)], uneven = at(0.8) - at(0.2) > 14;
+    if (uneven && CAL.noisy++ < 2) { CAL.redoMsg = 'I heard something. Let’s try the quiet step again.'; enterStep(now, true); return; }
+    S.floorDb = clamp(at(uneven ? 0.2 : 0.5), -90, -20); // someone talking must not count as the room's own noise
+  }
   else if (key === 'center') { S.center = median(fr.map(f => f.f)); S.refDb = median(fr.map(f => f.db)); }
   else if (key === 'low') { S.low = median(fr.map(f => f.f)); CAL.lowDb = median(fr.map(f => f.db)); }
   else if (key === 'high') {
@@ -1297,7 +1301,7 @@ function finishStep(now) {
     if (S.steer === 'vowel') S.vowelCalVer = VOWEL_CAL_VER;
   }
   A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; S.lvAdj = 0;
-  saveProfile();
+  CAL.saved = null; saveProfile(); SAFE.keep();
   if (CAL.full || CAL.single) showCheck(); else showMenu();
   if (warn) toast2(warn, 'var(--bad)');
   if (alikeMsg) $('ckTestTxt').textContent = alikeMsg;
@@ -1345,6 +1349,9 @@ function recomputeVowel() {
 }
 function calibTick(now) {
   const key = CAL.list[CAL.i];
+  if (!SAFE.micOn()) { CAL.off = true; $('calLive').textContent = 'Tap the screen to turn the microphone on'; return; }
+  if (CAL.off) { CAL.off = false; enterStep(now, true); }
+  CAL.heard = Math.max(CAL.heard, A.db); if (key !== 'quiet') CAL.room.push(A.db);
   // Wait for the last sound to end before listening for this one, or the old vowel gets recorded as the new one
   if (!CAL.armed) {
     if (A.voiced) CAL.hushAt = 0; else CAL.hushAt = CAL.hushAt || now;
@@ -1382,7 +1389,10 @@ function calibTick(now) {
   if (p >= 1) { finishStep(now); return; }
   if (now - CAL.t0 > 10000) {
     if (key === 'loud' || key === 'soft' || LOUDKEYS.includes(key)) { finishStep(now); return; }
-    $('calErr').textContent = 'Couldn’t lock onto a steady note. Sing a little louder and hold one pitch. Trying again…';
+    // the quiet step may have caught a noise that is gone now, which would make every note look too soft
+    const low = CAL.room.sort((x, y) => x - y)[Math.floor(CAL.room.length * 0.1)], faint = CAL.heard < S.floorDb + 14; if (low < S.floorDb) S.floorDb = clamp(low, -90, -20);
+    CAL.misses++; CAL.heard = -200; CAL.room = [];
+    $('calErr').textContent = faint ? 'I can barely hear you. Move closer to the microphone, or check that it isn’t covered or muted.' : CAL.misses > 1 ? 'Still no steady note. Hold one long note, like humming a single key on a piano. A quieter room helps too.' : 'Couldn’t lock onto a steady note. Sing a little louder and hold one pitch. Trying again…';
     CAL.t0 = now; CAL.frames = []; CAL.ms = 0;
   }
 }
@@ -1494,9 +1504,10 @@ let wake = null, tipped = false;
 async function keepAwake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {} }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (phase === 'race' && !run.net) togglePause(); }
-  else { if (actx) actx.resume(); if (SFX.ctx) SFX.ctx.resume(); if (phase === 'race' || phase === 'pause') keepAwake(); }
+  else { if (phase === 'calib') enterStep(performance.now(), true); if (phase === 'race' || phase === 'pause') keepAwake(); }
 });
 function startRace(id, net) {
+  setTimeout(SAFE.arm, 0);
   keepAwake();
   if (IS_MOBILE && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   if (IS_MOBILE && innerHeight > innerWidth && !tipped) { tipped = true; toast2('Tip: turn your phone sideways for a wider view', 'var(--ink)'); }
@@ -1540,6 +1551,10 @@ $('rShare').onclick = async () => {
   try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(text); $('rShare').textContent = 'Copied ✓'; } catch (e) { $('rShare').textContent = 'Couldn’t copy'; }
 };
+function syncInputs() { // show the settings that belong to whoever is playing
+  for (const [id, out, k] of [['setRange', 'oRange', 'turnRange'], ['setTrim', 'oTrim', 'trim'], ['setDead', 'oDead', 'dead'], ['setClimb', 'oClimb', 'volSens'], ['setVDead', 'oVDead', 'vDead'], ['setHelp', 'oHelp', 'help']]) { $(id).value = S[k]; $(out).textContent = S[k]; }
+  for (const [id, k] of [['setAutoC', 'autoC'], ['setInv', 'invert'], ['setComp', 'comp'], ['setAutoLv', 'autoLv'], ['setLearn', 'learn'], ['setTricks', 'tricks']]) $(id).checked = S[k];
+}
 function syncPause() {
   const mic = S.mode === 'mic'; $('vowelSets').hidden = !(mic && S.steer === 'vowel'); $('pitchSets').hidden = !(mic && S.steer === 'pitch');
   $('oComp').textContent = S.comp ? `${S.slope.toFixed(2)}/dB` : 'off'; $('oLv').textContent = S.autoLv ? `${S.lvAdj >= 0 ? '+' : ''}${S.lvAdj.toFixed(1)} dB` : 'off'; $('oBias').textContent = S.autoC ? `${S.bias >= 0 ? '+' : ''}${S.bias.toFixed(1)} st` : 'off';
@@ -1554,13 +1569,21 @@ function togglePause() {
 $('pauseBtn').onclick = $('btnResume').onclick = togglePause; $('btnRestart').onclick = () => launch(run.id); $('btnQuit').onclick = showMenu;
 $('mRecal').onclick = () => startCalib(S.steer, false); $('mCheck').onclick = () => showCheck(); $('mVoice').onclick = () => startMic('vowel');
 $('mSwitch').onclick = () => { const next = S.steer === 'vowel' ? 'pitch' : 'vowel'; if (S.cal[next]) { S.steer = next; saveProfile(); showMenu(); } else startCalib(next, false); };
+let micBusy = false;
 async function startMic(steer) {
-  sfxInit();
-  try { if (!analyser) await initMic(); S.mode = 'mic'; hideOverlays(); startCalib(steer, !!S.cal[steer]); }
-  catch (e) {
-    hideOverlays(); $('intro').hidden = false; phase = 'menu'; const m = $('micErr'); m.hidden = false;
-    m.textContent = `The microphone isn’t available here (${e.name || e.message}). Check the browser’s mic permission for this page, or play with ${IS_TOUCH ? 'touch controls' : 'the keyboard'}.`;
-  }
+  if (micBusy) return; micBusy = true; sfxInit(); const m = $('micErr'), slow = setTimeout(() => { m.hidden = false; m.textContent = 'Tap “Allow” so the game can hear you.'; }, 700);
+  try { await initMic(); m.hidden = true; S.mode = 'mic'; hideOverlays(); startCalib(steer, !!S.cal[steer]); }
+  catch (e) { hideOverlays(); $('intro').hidden = false; phase = 'menu'; m.hidden = false; m.textContent = SAFE.micError(e); m.scrollIntoView({ block: 'nearest' }); }
+  finally { clearTimeout(slow); micBusy = false; }
+}
+function byHand() { // carry on without the microphone, from wherever the player is
+  S.mode = 'kb'; if (phase === 'calib' || phase === 'check') { calibUndo(); showMenu(); } else if (phase === 'race') { layoutStrip(); showHud(true); } else if (phase === 'menu') showMenu(); syncPause();
+}
+async function micLost() { // it stopped in the middle of things: get it back quietly, or say so and offer another way to play
+  A.voiced = false; A.db = A.dbS = -100; A.vturnS = A.semisS = 0; A.burst = null; micStream = null; if (S.mode !== 'mic') return;
+  if (document.hidden) { document.addEventListener('visibilitychange', micLost, { once: true }); return; }
+  try { await initMic(); if (phase === 'calib') enterStep(performance.now(), true); toast2('Microphone is back', 'var(--good)'); }
+  catch (e) { if (phase === 'race' && !run.net) togglePause(); SAFE.notice('mic', SAFE.micError(e), [['Try again', micLost], [IS_TOUCH ? 'Use touch controls' : 'Use the keyboard', byHand]]); }
 }
 $('btnVowel').onclick = () => startMic('vowel'); $('btnPitch').onclick = () => startMic('pitch'); $('btnKb').onclick = () => { sfxInit(); S.mode = 'kb'; showMenu(); };
 if (IS_TOUCH) { $('btnKb').textContent = 'Play with touch controls'; }
@@ -1574,13 +1597,14 @@ document.querySelectorAll('#touch .tb').forEach(b => {
 if (S.cal.vowel || S.cal.pitch) { const tip = document.createElement('p'); tip.className = 'tip'; tip.textContent = 'Your voice profile is saved on this device, so you’ll skip straight to a 2-second noise check.'; $('micErr').before(tip); }
 const bind = (id, out, key) => { const el = $(id); el.value = S[key]; $(out).textContent = el.value; el.oninput = () => { S[key] = +el.value; $(out).textContent = el.value; layoutStrip(); }; el.addEventListener('change', saveProfile); };
 [['setRange', 'oRange', 'turnRange'], ['setTrim', 'oTrim', 'trim'], ['setDead', 'oDead', 'dead'], ['setClimb', 'oClimb', 'volSens'], ['setVDead', 'oVDead', 'vDead'], ['setHelp', 'oHelp', 'help']].forEach(a => bind(...a));
-$('setAutoC').onchange = e => { S.autoC = e.target.checked; S.bias = 0; syncPause(); };
-$('setInv').onchange = e => { S.invert = e.target.checked; layoutStrip(); };
-$('setComp').onchange = e => { S.comp = e.target.checked; syncPause(); };
+$('setAutoC').onchange = e => { S.autoC = e.target.checked; S.bias = 0; syncPause(); saveProfile(); };
+$('setInv').onchange = e => { S.invert = e.target.checked; layoutStrip(); saveProfile(); };
+$('setComp').onchange = e => { S.comp = e.target.checked; syncPause(); saveProfile(); };
 $('setSound').checked = SFX.on; $('setSound').onchange = e => setSound(e.target.checked);
-$('setAutoLv').onchange = e => { S.autoLv = e.target.checked; S.lvAdj = 0; syncPause(); };
+$('setAutoLv').onchange = e => { S.autoLv = e.target.checked; S.lvAdj = 0; syncPause(); saveProfile(); };
 $('setLearn').checked = S.learn; $('setLearn').onchange = e => { S.learn = e.target.checked; saveProfile(); };
-$('setTricks').onchange = e => { S.tricks = e.target.checked; };
+$('setTricks').onchange = e => { S.tricks = e.target.checked; saveProfile(); };
+syncInputs();
 
 /* ---------------- racing friends ---------------- */
 // Every phone drives its own car and tells the others where it is. The host's phone also drives the computer cars that fill the grid.
@@ -1670,14 +1694,23 @@ function step(dt, now) {
   camera.lookAt(lA); if (!CALM) camera.rotateZ(-player.turn * 0.035 * m); if (phase === 'race') hud();
 }
 function frame(now) {
-  if (window.__rs.manual) return;
+  if (window.__rs.manual) return; requestAnimationFrame(frame); // first, so one bad frame can never freeze the game
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   X.tick(now); X.watch(now, phase !== 'pause' && !UI.busy, resize);
-  step(dt, now); X.render(camera); requestAnimationFrame(frame);
+  step(dt, now); X.render(camera);
 }
 window.__rs = { S, A, C, G, EV, TEST, CAL, player, rivals, keys, TRACKS, dailyTrack, buildPath, startRace, step, fire, useNitro, kAt, X, camera, render: () => X.render(camera), info: () => renderer.info.render, get TR() { return TR; }, get run() { return run; }, get cars() { return cars; }, get shots() { return shots; }, get phase() { return phase; }, manual: false };
 applyPaint(store.get('paint', 'ember')); loadTrack(TRACKS[0]); attract();
 if (NET.pending) { const p = document.createElement('p'); p.className = 'tip warn'; p.textContent = 'A friend invited you to a race. Choose how you’ll drive, and you’ll join their room next.'; $('micErr').before(p); }
+SAFE.graphics($('gl'));
+SAFE.init({
+  hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, sound: () => SFX.ctx, halt: () => { if (phase === 'race' && !run.net) togglePause(); },
+  home: () => $('room').hidden && (!$('intro').hidden || !$('menu').hidden),
+  back() {
+    if (NET.back()) return;
+    if (phase === 'race') togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
+  }
+});
 requestAnimationFrame(frame);
 if (document.fonts) document.fonts.load('italic 700 60px "Chakra Petch"').then(() => refreshSigns()).catch(() => {});
 })();
