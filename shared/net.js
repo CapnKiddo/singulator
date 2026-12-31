@@ -1,25 +1,19 @@
 /* Play with friends: private rooms for both games, joined by a code or a link.
  * Phones connect straight to each other (WebRTC, through PeerJS). The player who made the room is the hub and passes messages on.
- * What is sent: a made-up name picked from a list, a paint colour, where your car or plane is, and a random number for this visit. Never sound, never typed text.
+ * What is sent: the player name (one the player chose to show, or a made-up one), a paint colour, where your car or plane is, and a random number for this visit. Never sound, never messages.
  * Everything that arrives is checked before use, because the other end could be anyone's code. */
 window.NET = (() => {
-const VER = 1, MAX = 6, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ', LEN = 6, SEND_MS = 66;
-const FIRST = ['Brave', 'Breezy', 'Bright', 'Cheeky', 'Cosmic', 'Daring', 'Dizzy', 'Fuzzy', 'Golden', 'Happy', 'Jazzy', 'Jolly', 'Lucky', 'Mellow', 'Mighty', 'Neon', 'Peppy', 'Rapid', 'Silver', 'Snappy', 'Sunny', 'Turbo', 'Wild', 'Zippy'];
-const LAST = ['Badger', 'Bear', 'Comet', 'Cricket', 'Dolphin', 'Falcon', 'Fox', 'Gecko', 'Heron', 'Koala', 'Lark', 'Lynx', 'Otter', 'Owl', 'Panda', 'Parrot', 'Penguin', 'Puffin', 'Robin', 'Seal', 'Tiger', 'Toucan', 'Walrus', 'Wren'];
+const VER = 2, MAX = 6, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ', LEN = 6, SEND_MS = 66;
 const $ = id => document.getElementById(id), rnd = n => Math.floor(Math.random() * n);
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const nums = (a, n) => Array.isArray(a) && a.length === n && a.every(v => typeof v === 'number' && isFinite(v) && Math.abs(v) < 1e7);
-const okName = n => Array.isArray(n) && n.length === 2 && int(n[0], 0, FIRST.length - 1) && int(n[1], 0, LAST.length - 1);
-const nameOf = n => `${FIRST[n[0]]} ${LAST[n[1]]}`;
 const okCode = c => typeof c === 'string' && c.length === LEN && [...c].every(x => ABC.includes(x));
-const peerId = code => 'singulator' + VER + '-' + code;
+const peerId = code => 'singulator1-' + code; // stays the same, so a phone with an older version is told to reload instead of finding no room;
 
 const SPARE = [0xff5a2c, 0x2f8cff, 0x35c46a, 0xffd23d, 0xff6bd6, 0x8b5cf6, 0xf2f2f7];
 const near = (a, b) => Math.abs((a >> 16) - (b >> 16)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a & 255) - (b & 255)) < 110;
 const KEY = [...crypto.getRandomValues(new Uint32Array(2))].map(x => x.toString(36)).join(''); // only so the host can tell a player who dropped out and came back from a new one
 let H = null, R = null, pending = null, retries = 0, view = 'entry', note = '', timer = 0, sender = 0, lastTick = 0;
-let myName = (() => { try { const n = JSON.parse(localStorage.getItem('singulator.netname')); if (okName(n)) return n; } catch (e) {} return [rnd(FIRST.length), rnd(LAST.length)]; })();
-const keepName = () => { try { localStorage.setItem('singulator.netname', JSON.stringify(myName)); } catch (e) {} };
 
 /* ---------------- connection ---------------- */
 let lib = null;
@@ -32,7 +26,7 @@ const put = (c, m) => { try { if (c && c.open) c.send(m); } catch (e) {} };
 const toAll = (m, but) => { for (const p of R.players.values()) if (p.conn && p.id !== but) put(p.conn, m); };
 const roster = () => [...R.players.values()].map(p => ({ id: p.id, name: p.name, color: p.color, st: p.st }));
 const roomMsg = () => ({ t: 'room', players: roster(), course: R.course, playing: R.playing });
-const mine = () => ({ name: myName, color: H.color() });
+const mine = () => ({ name: PLAYER.online(), color: H.color() });
 
 function keepAlive(peer) { // the introduction server is only needed for people joining later, so quietly reconnect to it
   let wait = 1000; const mineNow = () => R && R.peer === peer && !peer.destroyed;
@@ -47,10 +41,10 @@ document.addEventListener('visibilitychange', () => { // back from sending the c
   try { if (!my.peer.disconnected) my.peer.disconnect(); my.peer.reconnect(); } catch (e) {} // friends already in the room stay connected
 });
 async function host() {
-  keepName(); show('busy', 'Making your room…');
+  show('busy', 'Making your room…');
   try { await loadLib(); } catch (e) { return fail('You seem to be offline. Check your connection and try again.'); }
   const code = newCode(), peer = new Peer(peerId(code), peerOpts());
-  R = { code, host: true, me: 0, next: 1, peer, players: new Map(), course: (H.courses()[0] || {}).id, playing: false, cfg: null };
+  R = { code, host: true, me: 0, next: 1, peer, players: new Map(), course: (H.courses()[0] || {}).id, playing: false, cfg: null, out: new Set() };
   R.players.set(0, { id: 0, ...mine(), st: 'room', last: 0 }); const my = R;
   const t = setTimeout(() => { if (R === my && !my.live) fail('The room service didn’t answer. Try again in a moment.'); }, 15000);
   peer.on('open', () => { if (R !== my) return; clearTimeout(t); if (!my.live) { my.live = true; beat(); show('room'); } });
@@ -65,9 +59,9 @@ function greet(c, my) { // host: someone is knocking
     if (R !== my || !m || typeof m !== 'object') return;
     if (id === null) {
       if (m.t !== 'hi') return;
-      if (m.v !== VER) return shut('version'); const key = typeof m.k === 'string' && m.k.length < 32 ? m.k : null, old = key && [...R.players.values()].find(p => p.key === key); if (old) remove(old.id); if (R.players.size >= MAX) return shut('full');
-      if (!okName(m.name) || !int(m.color, 0, 0xffffff)) return shut('version');
-      const taken = n => [...R.players.values()].some(p => p.name[0] === n[0] && p.name[1] === n[1]); let name = m.name; while (taken(name)) name = [rnd(FIRST.length), rnd(LAST.length)];
+      if (m.v !== VER) return shut('version'); const key = typeof m.k === 'string' && m.k.length < 32 ? m.k : null, old = key && [...R.players.values()].find(p => p.key === key); if (old) remove(old.id); if (key && my.out.has(key)) return shut('removed'); if (R.players.size >= MAX) return shut('full');
+      if (typeof m.name !== 'string' || !int(m.color, 0, 0xffffff)) return shut('version');
+      const want = PLAYER.okName(m.name) ? m.name : PLAYER.madeUp(), taken = n => [...R.players.values()].some(p => p.name.toLowerCase() === n.toLowerCase()); let name = want; for (let i = 2; taken(name); i++) { name = `${[...want].slice(0, 12).join('').trim()} ${i}`; if (!PLAYER.okName(name)) name = PLAYER.madeUp(); }
       let color = m.color; const used = [...R.players.values()].map(p => p.color); if (used.some(u => near(u, color))) color = SPARE.find(q => !used.some(u => near(u, q))) || color; // two cars in the same paint are hard to tell apart
       id = R.next++; R.players.set(id, { id, name, color, st: 'room', last: performance.now(), conn: c, key });
       put(c, { ...roomMsg(), t: 'in', id }); toAll(roomMsg(), id); render(); return;
@@ -84,7 +78,7 @@ async function join(code) {
   code = String(code || '').toUpperCase().replace(/[^A-Z]/g, '');
   if (!okCode(code)) return show('entry', `A room code has ${LEN} letters.`);
   if (code[0] !== H.letter) { const o = H.other; if (code[0] === o.letter) { location.href = `${o.path}?room=${code}`; return; } return show('entry', 'That code doesn’t match any room. Check it and try again.'); }
-  keepName(); show('busy', 'Joining…');
+  show('busy', 'Joining…');
   try { await loadLib(); } catch (e) { return fail('You seem to be offline. Check your connection and try again.'); }
   const peer = new Peer(peerOpts()), my = R = { code, host: false, me: null, peer, players: new Map(), course: null, playing: false };
   const t = setTimeout(() => { if (R === my && my.me === null) fail('Couldn’t connect to that room. If it keeps happening, try both being on the same Wi-Fi.'); }, 20000);
@@ -98,13 +92,12 @@ async function join(code) {
 }
 function takeRoom(m) { // guest: the host's list of who is here
   if (!Array.isArray(m.players) || m.players.length > MAX) return;
-  const now = new Map(); for (const p of m.players) if (p && int(p.id, 0, 1e6) && okName(p.name) && int(p.color, 0, 0xffffff)) now.set(p.id, { ...(R.players.get(p.id) || {}), id: p.id, name: p.name, color: p.color, st: ['room', 'play', 'ready', 'done'].includes(p.st) ? p.st : 'room' });
+  const now = new Map(); for (const p of m.players) if (p && int(p.id, 0, 1e6) && int(p.color, 0, 0xffffff)) now.set(p.id, { ...(R.players.get(p.id) || {}), id: p.id, name: PLAYER.okName(p.name) ? p.name : (R.players.get(p.id) || {}).name || PLAYER.madeUp(), color: p.color, st: ['room', 'play', 'ready', 'done'].includes(p.st) ? p.st : 'room' });
   const left = [...R.players.keys()].filter(id => !now.has(id)); R.players = now; left.forEach(id => H.left(id));
-  if (now.has(R.me)) myName = now.get(R.me).name;
   if (H.courses().some(c => c.id === m.course)) R.course = m.course; R.playing = !!m.playing; render();
 }
 function hear(m) { // guest: a message from the host
-  if (m.t === 'no') return fail(m.why === 'full' ? `That room is full. Rooms hold ${MAX} players.` : 'You and your friend have different versions of the game. Reload the page on both and try again.');
+  if (m.t === 'no') return fail(m.why === 'full' ? `That room is full. Rooms hold ${MAX} players.` : m.why === 'removed' ? 'The player who made the room removed you.' : 'You and your friend have different versions of the game. Reload the page on both and try again.');
   if (m.t === 'in') { if (!int(m.id, 1, 1e6)) return; R.me = m.id; const my = R; setTimeout(() => { if (R === my) retries = 0; }, 15000); takeRoom(m); beat(); return show('room'); }
   if (R.me === null) return;
   if (m.t === 'room') takeRoom(m);
@@ -186,7 +179,7 @@ function render(fresh) {
   if (view === 'busy') K.push(el('h2', '', note), row(btn('go alt', 'Cancel', () => { drop(); show('entry'); })));
   else if (view === 'entry') {
     K.push(el('h2', '', pending ? 'You’re invited' : 'Play with friends')); if (note) K.push(warn(note));
-    const nm = el('div', 'netName'); nm.append(el('span', '', 'You’ll play as'), el('b', '', nameOf(myName)), btn('chipBtn', 'New name', () => { myName = [rnd(FIRST.length), rnd(LAST.length)]; keepName(); render(); })); K.push(nm);
+    const nm = el('div', 'netName'); nm.append(el('span', '', 'You’ll play as'), el('b', '', PLAYER.online()), btn('chipBtn', PLAYER.confirmed() ? 'Change name' : 'Use my own name', () => PLAYER.open({ name: true, done: () => render() }))); K.push(nm);
     const inp = el('input', 'txt netCode'); Object.assign(inp, { id: 'roomCode', maxLength: LEN + 2, placeholder: 'Room code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, value: pending || '' }); inp.setAttribute('aria-label', 'Room code');
     const go = () => { const c = inp.value; pending = null; join(c); }; inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') go(); }; inp.onkeyup = e => e.stopPropagation();
     const j = row(inp, btn(pending ? 'go' : 'go alt', 'Join', go)), h = row(btn(pending ? 'go alt' : 'go big', 'Make a room', () => { pending = null; host(); }));
@@ -195,12 +188,20 @@ function render(fresh) {
   } else if (R) {
     const L = [...R.players.values()], hostP = R.players.get(0), busy = L.filter(p => p.st === 'play' || p.st === 'ready');
     const top = el('div', 'netTop'), c = el('div'); c.append(el('span', '', 'Room code'), el('b', 'netBig', R.code)); const inv = btn('go' + (L.length > 1 ? ' alt' : ''), 'Invite friends', () => invite(inv)); top.append(c, inv); K.push(top);
-    const crew = el('div', 'crew'); for (const p of L) { const d = el('div'), i = el('i'); i.style.background = hex(p.color); d.append(i, el('b', '', nameOf(p.name)), el('span', '', p.id === R.me ? 'You' : busy.includes(p) ? 'Still playing' : p.id === 0 ? 'Host' : 'Ready')); crew.append(d); } K.push(crew);
+    const crew = el('div', 'crew'); for (const p of L) { const d = el('div'), i = el('i'); i.style.background = hex(p.color); d.append(i, el('b', '', shown(p)), el('span', '', p.id === R.me ? 'You' : busy.includes(p) ? 'Still playing' : p.id === 0 ? 'Host' : 'Ready')); if (p.id !== R.me) { const o = btn('chipBtn more', '⋯', () => { picked = picked === p.id ? null : p.id; render(); }); o.setAttribute('aria-label', `Options for ${shown(p)}`); o.setAttribute('aria-expanded', picked === p.id); d.append(o); } crew.append(d); if (picked === p.id && p.id !== R.me) crew.append(options(p)); } K.push(crew);
     if (R.host) { const s = btn('go big', busy.length ? 'Start without waiting' : H.startWord, start); s.id = 'roomStart'; s.disabled = L.length < 2; K.push(row(s, btn('go alt', 'Close room', quit))); if (R.peer.disconnected) K.push(warn('Reconnecting… New friends can join again in a moment.')); else if (L.length < 2) K.push(el('p', 'tip', 'Waiting for a friend to join. You can start as soon as one is here.')); }
-    else K.push(el('p', 'tip', R.playing && busy.length ? 'A game is still going. You’re in the next one.' : `Waiting for ${hostP ? nameOf(hostP.name) : 'the host'} to start.`), row(btn('go alt', 'Leave room', quit)));
+    else K.push(el('p', 'tip', R.playing && busy.length ? 'A game is still going. You’re in the next one.' : `Waiting for ${hostP ? shown(hostP) : 'the host'} to start.`), row(btn('go alt', 'Leave room', quit)));
     const chips = el('div', 'chips'); for (const q of H.courses()) { if (!R.host && q.id !== R.course) continue; const b = btn('chipBtn' + (q.id === R.course ? ' on' : ''), q.name, () => { if (!R.host) return; R.course = q.id; toAll(roomMsg()); render(); }); if (!R.host) b.disabled = true; else b.setAttribute('aria-pressed', q.id === R.course); chips.append(b); } K.push(el('h3', '', H.courseWord), chips);
   }
   const had = document.activeElement && document.activeElement.id; card.replaceChildren(...K); if (had && $(had) && had !== 'roomCode') $(had).focus();
+}
+let picked = null; const shown = p => p.alias || p.name;
+function options(p) { // for a name nobody wants to see
+  const d = row(); d.classList.add('opts'); const hideName = () => { p.alias = p.alias || PLAYER.madeUp(); };
+  if (!p.alias) d.append(btn('chipBtn', 'Hide name', () => { hideName(); picked = null; render(); }));
+  d.append(btn('chipBtn', 'Report name', () => { const text = `Player name: ${p.name}\nRoom: ${R.code}\n\nWhat happened? `; hideName(); picked = null; render(); location.href = `mailto:support@singulator.co?subject=${encodeURIComponent('Report a player name')}&body=${encodeURIComponent(text)}`; }));
+  if (R.host) d.append(btn('chipBtn', 'Remove from room', () => { picked = null; if (p.key) R.out.add(p.key); const c = p.conn; put(c, { t: 'no', why: 'removed' }); p.conn = null; setTimeout(() => { try { c.close(); } catch (e) {} }, 500); remove(p.id); }));
+  return d;
 }
 function close() { $('room').hidden = true; H.back(); }
 function quit() { leave(); close(); }
@@ -218,5 +219,5 @@ function tag(text, color, w) { // a name that floats over a friend's car or plan
   g.lineWidth = 12; g.lineJoin = 'round'; g.strokeStyle = 'rgba(13,18,36,.85)'; g.strokeText(text, 256, 50); g.fillStyle = color; g.fillText(text, 256, 50);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, fog: false, depthWrite: false })); s.scale.set(w, w * 96 / 512, 1); return s;
 }
-return { init, back, tag, nums, nameOf, status, event, leave, open: () => show(R ? 'room' : 'entry'), get pending() { return pending; }, get room() { return R; }, get id() { return R ? R.me : null; }, get isHost() { return !!(R && R.host); }, get players() { return R ? [...R.players.values()] : []; }, name: id => { const p = R && R.players.get(id); return p ? nameOf(p.name) : 'A friend'; } };
+return { init, back, tag, nums, status, event, leave, open: () => show(R ? 'room' : 'entry'), get pending() { return pending; }, get room() { return R; }, get id() { return R ? R.me : null; }, get isHost() { return !!(R && R.host); }, get players() { return R ? [...R.players.values()] : []; }, name: id => { const p = R && R.players.get(id); return p ? shown(p) : 'A friend'; } };
 })();

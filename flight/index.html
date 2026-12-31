@@ -16,8 +16,8 @@
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="stylesheet" href="/shared/fonts.css?v=18">
-<link rel="stylesheet" href="/shared/ui.css?v=18">
+<link rel="stylesheet" href="/shared/fonts.css?v=19">
+<link rel="stylesheet" href="/shared/ui.css?v=19">
 <style>
 #sing{left:50%;bottom:calc(74px + var(--sb));translate:-50% 0;display:flex;gap:10px;font-weight:700;font-size:22px;white-space:nowrap}
 #sing .lbl{color:var(--gold)}#singYou.ok{color:var(--good)}
@@ -162,23 +162,11 @@
   <div class="deck">
     <p class="tip" id="iosTip" hidden style="padding:0 var(--sr) 0 var(--sl)">To install on iPhone: in Safari, tap the Share button, then “Add to Home Screen”.</p>
     <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="fly">Fly</button><button class="tab" data-tab="songs">Songs</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="badges">Badges <span id="badgeCount"></span></button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
-    <section class="pane" id="pane-fly"><div class="rail"><div class="in" id="dailyList"></div><div class="in" id="freeList"></div><button class="run" id="mFriends"><i id="friendsPic"></i><b>Fly with friends</b><span class="diff">Each on their own phone</span><div class="meta"><span>2 to 6 players</span></div></button><button class="run" id="mParty"><i id="partyPic"></i><b>Party mode</b><span class="diff">Pass the phone, top score wins</span><div class="meta"><span>2 or more pilots</span></div></button></div></section>
+    <section class="pane" id="pane-fly"><div class="rail"><div class="in" id="dailyList"></div><div class="in" id="freeList"></div><button class="run" id="mFriends"><i id="friendsPic"></i><b>Fly with friends</b><span class="diff">Each on their own phone</span><div class="meta"><span>2 to 6 players</span></div></button><button class="run" id="mParty"><i id="partyPic"></i><b>Party mode</b><span class="diff">Pass the phone, top score wins</span><div class="meta"><span>2 or more players</span></div></button></div></section>
     <section class="pane" id="pane-songs" hidden><p class="tip">Each ring is a note. Hum it as you fly through for a bonus, in any octave. Beat your best and its ghost flies with you.</p><div class="rail" id="songList"></div></section>
     <section class="pane" id="pane-paint" hidden><p class="tip">Earn stars in any flight to unlock new paint.</p><div class="paints" id="paintList"></div></section>
     <section class="pane" id="pane-badges" hidden><div class="rail" id="badgeList"></div></section>
     <section class="pane" id="pane-voice" hidden><h2 id="menuSteer" style="margin-left:var(--sl)"></h2><p class="tip" id="voiceTip"></p><div class="btns"><button class="go small" id="mVoice" hidden>Fly with your voice</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button><button class="go alt small" id="mSwitch"></button></div></section>
-  </div>
-</div>
-
-<!-- Pilots -->
-<div id="pilots" class="overlay" hidden>
-  <div class="card">
-    <h2>Who’s flying?</h2>
-    <p>Each pilot gets their own voice calibration, so friends and family can share one phone.</p>
-    <div class="runs" id="pilotList"></div>
-    <div class="btns"><input class="txt" id="pilotName" maxlength="14" placeholder="New pilot’s name" autocomplete="off"><button class="go" id="pilotAdd">Add pilot</button></div>
-    <p class="tip warn" id="pilotErr" hidden></p>
-    <div class="btns"><button class="go alt" id="pilotBack">Back to hangar</button></div>
   </div>
 </div>
 
@@ -234,11 +222,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=18"></script>
-<script src="/vendor/three.min.js?v=18"></script>
-<script src="/shared/gfx.js?v=18"></script>
-<script src="/shared/ui.js?v=18"></script>
-<script src="/shared/net.js?v=18"></script>
+<script src="/shared/safe.js?v=19"></script>
+<script src="/vendor/three.min.js?v=19"></script>
+<script src="/shared/gfx.js?v=19"></script>
+<script src="/shared/ui.js?v=19"></script>
+<script src="/shared/player.js?v=19"></script>
+<script src="/shared/net.js?v=19"></script>
 <script>
 (() => {
 'use strict';
@@ -266,17 +255,13 @@ const S = {
 };
 const PROFILE_KEYS = ['steer', 'cal', 'center', 'refDb', 'floorDb', 'slope', 'T', 'refV', 'tau', 'turnRange', 'trim', 'pitchCalVer', 'low', 'high', 'soft', 'loud', 'varV', 'outlier', 'vowelCalVer', 'takes', 'volSens', 'loudV', 'pewJump', 'pewMin', 'pewDur', 'learn', 'invert', 'comp', 'tricks', 'vDead', 'dead', 'autoLv', 'autoC'];
 const S_DEF = JSON.parse(JSON.stringify(S));
-// Pilots: one saved voice profile per person, so a phone can be shared
-const PILOTS = (p => p && Array.isArray(p.names) && p.names.length && p.names.every(n => typeof n === 'string') && p.names.includes(p.active) ? p : null)(store.get('pilots', null)) || (() => {
-  const p = { names: ['Me'], active: 'Me' };
-  store.set('profile:Me', store.get('profile', {})); if (store.get('tutDone', false)) store.set('tutDone:Me', true);
-  store.set('pilots', p); return p;
-})();
+// One saved voice profile per person, shared with Racing: see shared/player.js
+const PILOTS = PLAYER.data;
 function loadPilot(name) {
-  PILOTS.active = name; store.set('pilots', PILOTS);
+  if (PILOTS.active !== name) { PILOTS.active = name; store.set('pilots', PILOTS); }
   const def = JSON.parse(JSON.stringify(S_DEF));
   PROFILE_KEYS.forEach(k => { S[k] = def[k]; });
-  Object.assign(S, SAFE.profile(store.get('profile:' + name, {}), def));
+  Object.assign(S, SAFE.profile(PLAYER.voice('flight'), def));
   if (S.cal.pitch && S.pitchCalVer !== 2) S.cal.pitch = false; // older single-note pitch calibration: redo it
   if (S.cal.vowel && S.vowelCalVer !== VOWEL_CAL_VER) S.cal.vowel = false; // older calibrations could record the previous vowel into the next step: redo it
   try { computePvar(); syncInputs(); } catch (e) {} // nor do these at boot
@@ -284,7 +269,7 @@ function loadPilot(name) {
 }
 loadPilot(PILOTS.active);
 const tutKey = () => 'tutDone:' + PILOTS.active;
-const saveProfile = () => store.set('profile:' + PILOTS.active, Object.fromEntries(PROFILE_KEYS.map(k => [k, S[k]])));
+const saveProfile = () => PLAYER.saveVoice('flight', Object.fromEntries(PROFILE_KEYS.map(k => [k, S[k]])));
 let phase = 'intro'; // intro | calib | menu | fly | pause | results
 
 /* ---------------- songs (public domain) ---------------- */
@@ -1762,13 +1747,13 @@ const TUT_PIC = svgPic('dawn', SEA('#4a6fa8') + '<path d="M14 82Q86 88 118 58T20
 const PARTY_PIC = `<svg viewBox="0 0 240 104" preserveAspectRatio="xMidYMid slice"><rect width="240" height="104" fill="#c2407e"/><path d="M0 104L120 10L240 104Z" fill="#d9598f"/>${PLANE_SVG(64, 70, 1, '#6fd3ff', -14)}${PLANE_SVG(126, 40, 1.15, '#ffd84d', -14)}${PLANE_SVG(182, 72, 1, '#7ee08a', -14)}</svg>`;
 $('partyPic').innerHTML = PARTY_PIC;
 const starStr = n => '★'.repeat(n) + `<span class="off">${'★'.repeat(3 - n)}</span>`;
-function hideOverlays() { ['intro', 'calib', 'check', 'menu', 'results', 'pause', 'pilots', 'party'].forEach(id => $(id).hidden = true); }
+function hideOverlays() { ['intro', 'calib', 'check', 'menu', 'results', 'pause', 'party'].forEach(id => $(id).hidden = true); }
 function showMenu() {
   if (PARTY.on) { endParty(); return; }
   if (run && run.net) { run = null; NET.leave(); hideFriends(); }
   phase = 'menu'; showHud(false); hideOverlays(); clearWorld(); clipDiscard(); clearTrail(); coach(null); clearToasts(); ghost.visible = ghostTag.visible = false; setSky('sunset'); snow.visible = false; clearIdle();
   showInstall();
-  $('mPilot').textContent = `Pilot: ${PILOTS.active}`;
+  $('mPilot').textContent = PLAYER.short;
   $('menu').hidden = false; $('mVoice').hidden = S.mode === 'mic'; document.querySelectorAll('.rail').forEach(r => { r.scrollLeft = 0; }); TABS.place(); requestAnimationFrame(TABS.place);
   $('voiceTip').textContent = S.mode !== 'mic' ? 'Playing by hand. Your voice is the real controller, so give it a try.' : S.steer === 'vowel' ? 'ooo turns left, eee turns right, and louder climbs. Recalibrate if steering feels off.' : 'Higher notes turn right, lower notes turn left, and louder climbs.';
   const mic = S.mode === 'mic';
@@ -1968,39 +1953,11 @@ $('setTricks').onchange = e => { S.tricks = e.target.checked; showHud(true); sav
 syncInputs();
 
 
-/* ---------------- pilots ---------------- */
+/* ---------------- players ---------------- */
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pilotReady = n => { const pr = store.get('profile:' + n, {}); return !!(pr.cal && (pr.cal.vowel && pr.vowelCalVer === VOWEL_CAL_VER || pr.cal.pitch && pr.pitchCalVer === 2)); };
-let rmArmed = null;
-function showPilots() {
-  hideOverlays(); $('pilots').hidden = false; $('pilotErr').hidden = true; rmArmed = null; renderPilots();
-}
-function renderPilots() {
-  $('pilotList').innerHTML = PILOTS.names.map(n => `<div class="run${n === PILOTS.active ? ' on' : ''}" data-pilot="${esc(n)}" role="button" tabindex="0"><b>${esc(n)}</b><span class="diff">${pilotReady(n) ? 'Voice ready ✓' : 'Needs calibration'}${n === PILOTS.active ? ' · flying now' : ''}</span>${PILOTS.names.length > 1 ? `<button class="rm${rmArmed === n ? ' sure' : ''}" data-rm="${esc(n)}">${rmArmed === n ? 'Tap again to remove' : 'Remove'}</button>` : ''}</div>`).join('');
-  document.querySelectorAll('[data-pilot]').forEach(el => el.onclick = e => {
-    if (e.target.closest('[data-rm]')) return;
-    if (el.dataset.pilot !== PILOTS.active) { saveProfile(); loadPilot(el.dataset.pilot); }
-    showMenu();
-  });
-  document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
-    const n = b.dataset.rm;
-    if (rmArmed !== n) { rmArmed = n; renderPilots(); return; }
-    PILOTS.names = PILOTS.names.filter(x => x !== n); try { localStorage.removeItem('voxwing.profile:' + n); localStorage.removeItem('voxwing.tutDone:' + n); } catch (e) {}
-    if (PILOTS.active === n) loadPilot(PILOTS.names[0]); else store.set('pilots', PILOTS);
-    rmArmed = null; renderPilots();
-  });
-}
-$('pilotAdd').onclick = () => {
-  const n = $('pilotName').value.trim().replace(/\s+/g, ' ');
-  const err = m => { $('pilotErr').hidden = false; $('pilotErr').textContent = m; };
-  if (!n) return err('Type a name first.');
-  if (PILOTS.names.some(x => x.toLowerCase() === n.toLowerCase())) return err('There’s already a pilot with that name.');
-  if (PILOTS.names.length >= 8) return err('That’s the maximum of 8 pilots. Remove one first.');
-  saveProfile(); PILOTS.names.push(n); loadPilot(n); $('pilotName').value = '';
-  if (S.mode === 'mic') startCalib('vowel', false); else showMenu();
-};
-$('pilotName').addEventListener('keydown', e => { if (e.key === 'Enter') $('pilotAdd').click(); e.stopPropagation(); });
-$('pilotBack').onclick = () => showMenu();
+const pilotReady = PLAYER.ready;
+function showPilots() { hideOverlays(); PLAYER.open({ done: showMenu }); }
+PLAYER.init({ save: saveProfile, load: () => loadPilot(PILOTS.active), changed: () => { if (S.mode === 'mic' && !S.cal[S.steer]) startCalib(S.steer, false); else showMenu(); } });
 $('mPilot').onclick = showPilots;
 
 /* ---------------- party mode ---------------- */
@@ -2014,7 +1971,7 @@ function showPartySetup() {
   $('partyCard').innerHTML = `<h3>Party mode</h3><h2>Who’s playing?</h2>
     <p>Everyone flies the same course, one at a time. Highest score wins.</p>
     <div class="chips">${PILOTS.names.map(n => `<button class="chipBtn${PARTY.picked.has(n) && ready(n) ? ' on' : ''}" data-pp="${esc(n)}" ${ready(n) ? '' : 'disabled title="Needs calibration"'}>${esc(n)}${ready(n) ? '' : ' · calibrate first'}</button>`).join('')}</div>
-    <div class="btns"><button class="go alt small" id="ppAdd">+ Add a pilot</button></div>
+    <div class="btns"><button class="go alt small" id="ppAdd">+ Add a player</button></div>
     <h3>Course</h3>
     <div class="chips">${partyCourses().map(([id, name]) => `<button class="chipBtn${PARTY.course === id ? ' on' : ''}" data-pc="${id}">${esc(name)}</button>`).join('')}</div>
     <p class="tip warn" id="ppErr" hidden></p>
@@ -2024,7 +1981,7 @@ function showPartySetup() {
   $('ppAdd').onclick = showPilots; $('ppBack').onclick = showMenu;
   $('ppStart').onclick = () => {
     const players = PILOTS.names.filter(n => PARTY.picked.has(n) && ready(n));
-    if (players.length < 2) { $('ppErr').hidden = false; $('ppErr').textContent = 'Pick at least 2 pilots. Add more with “+ Add a pilot”.'; return; }
+    if (players.length < 2) { $('ppErr').hidden = false; $('ppErr').textContent = 'Pick at least 2 players. Add more with “+ Add a player”.'; return; }
     Object.assign(PARTY, { on: true, players, i: 0, scores: [], home: PILOTS.active });
     passTurn();
   };
@@ -2092,7 +2049,7 @@ function hideFriends() { friends.forEach(f => { f.mesh.visible = false; if (f.ta
 const flying = () => friends.filter(f => f.id !== null);
 function friendsStart(net) {
   hideFriends(); let i = 0; const ids = net.grid, off = rightOf(0);
-  for (const p of NET.players) { if (p.id === NET.id || !ids.includes(p.id)) continue; const f = friends[i++] || newFriend(); Object.assign(f, { id: p.id, name: NET.nameOf(p.name), color: p.color, net: null, score: 0, hit: 0, done: false, roll: 0 }); f.trim.color.setHex(p.color); f.body.color.setHex(0xf3efe6); f.tag = NET.tag(f.name, '#ffffff', 13); scene.add(f.tag); f.tag.visible = false; }
+  for (const p of NET.players) { if (p.id === NET.id || !ids.includes(p.id)) continue; const f = friends[i++] || newFriend(); Object.assign(f, { id: p.id, name: NET.name(p.id), color: p.color, net: null, score: 0, hit: 0, done: false, roll: 0 }); f.trim.color.setHex(p.color); f.body.color.setHex(0xf3efe6); f.tag = NET.tag(f.name, '#ffffff', 13); scene.add(f.tag); f.tag.visible = false; }
   const me = NET.players.find(p => p.id === NET.id); if (me && me.color !== planeTrim.color.getHex()) { repaint = true; planeTrim.color.setHex(me.color); }
   P.pos.addScaledVector(off, (ids.indexOf(NET.id) - (ids.length - 1) / 2) * 11); $('crewHud').hidden = false; run.boardAt = 0;
 }
@@ -2193,7 +2150,7 @@ function frame(now) {
   fovKick *= Math.pow(0.04, dt); X.Q.boost += (((P.speed - 30) / 40 * m + fovKick * 0.05) * (CALM ? 0 : 1) - X.Q.boost) * ease(5); if (X.Q.boost < 0.02) X.Q.boost = 0;
   const fov = baseFov + (P.speed - 18) * 0.2 * m + fovKick - (1 - m) * (tall ? 14 : 12); camera.fov += (fov - camera.fov) * ease(4);
   // slide the plane clear of the open panel
-  const hub = !$('menu').hidden || !$('party').hidden || !$('pilots').hidden, wantX = flying || hub || tall || phase === 'calib' || phase === 'check' ? 0 : 0.21, wantY = flying ? 0 : hub ? 0.17 : tall ? 0.33 : 0;
+  const hub = !$('menu').hidden || !$('party').hidden || PLAYER.showing, wantX = flying || hub || tall || phase === 'calib' || phase === 'check' ? 0 : 0.21, wantY = flying ? 0 : hub ? 0.17 : tall ? 0.33 : 0;
   sx += (wantX - sx) * ease(3); sy += (wantY - sy) * ease(3);
   if (Math.abs(sx) + Math.abs(sy) > 0.002) camera.setViewOffset(innerWidth, innerHeight, -sx * innerWidth, sy * innerHeight, innerWidth, innerHeight); else if (camera.view && camera.view.enabled) camera.clearViewOffset(); else camera.updateProjectionMatrix();
   camera.up.set(0, 1, 0); camera.lookAt(lA); if (!CALM) camera.rotateZ(-P.turn * 0.13 * m);
@@ -2207,7 +2164,7 @@ SAFE.init({
   hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, byHand, sound: () => SFX.ctx, halt: () => { if (phase === 'fly' && !run.net) togglePause(); },
   home: () => $('room').hidden && (!$('intro').hidden || !$('menu').hidden),
   back() {
-    if (NET.back()) return;
+    if (PLAYER.back() || NET.back()) return;
     if (phase === 'fly') togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
   }
 });

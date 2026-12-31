@@ -10,8 +10,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="/shared/fonts.css?v=18">
-<link rel="stylesheet" href="/shared/ui.css?v=18">
+<link rel="stylesheet" href="/shared/fonts.css?v=19">
+<link rel="stylesheet" href="/shared/ui.css?v=19">
 <style>
 :root{--deep:20,12,30;--accent:#ff6a3d;--on:#1e0904}
 .run,.badge{background:rgba(62,40,78,.9)}.run.daily{background:#8a3a14}
@@ -172,7 +172,7 @@
 
 <!-- Garage -->
 <div id="menu" class="overlay hub" hidden>
-  <header class="hubTop"><div class="brand">Racing <em>Singulator</em></div><div class="hubChips"><button class="chipBtn" onclick="location.href='/'">All games</button><span class="starChip" id="paintStars"></span></div></header>
+  <header class="hubTop"><div class="brand">Racing <em>Singulator</em></div><div class="hubChips"><button class="chipBtn" onclick="location.href='/'">All games</button><span class="starChip" id="paintStars"></span><button class="chipBtn" id="mPlayer"></button></div></header>
   <div class="deck">
     <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="race">Race</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
     <section class="pane" id="pane-race"><div class="rail" id="raceRail"><div class="in" id="trackList"></div><button class="run" id="mFriends"><i><svg viewBox="0 0 200 72" preserveAspectRatio="xMidYMid slice"><rect width="200" height="72" fill="#2f7fb8"/><path d="M0 72L70 18H130L200 72Z" fill="#33303f"/><path d="M99 22h2v10h-2zM98 40h4v14h-4zM97 62h6v10h-6z" fill="#fff"/><g stroke="#17121f" stroke-width="2"><path d="M44 62v-9l6-9h20l6 9v9z" fill="#ff6a3d"/><path d="M122 62v-9l6-9h20l6 9v9z" fill="#ffd84d"/><path d="M88 34v-5l4-5h14l4 5v5z" fill="#7ee08a"/></g></svg></i><b>Race friends</b><span class="diff">Each on their own phone</span><div class="meta"><span>2 to 6 players</span></div></button></div></section>
@@ -225,11 +225,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=18"></script>
-<script src="/vendor/three.min.js?v=18"></script>
-<script src="/shared/gfx.js?v=18"></script>
-<script src="/shared/ui.js?v=18"></script>
-<script src="/shared/net.js?v=18"></script>
+<script src="/shared/safe.js?v=19"></script>
+<script src="/vendor/three.min.js?v=19"></script>
+<script src="/shared/gfx.js?v=19"></script>
+<script src="/shared/ui.js?v=19"></script>
+<script src="/shared/player.js?v=19"></script>
+<script src="/shared/net.js?v=19"></script>
 <script>
 (() => {
 'use strict';
@@ -257,16 +258,15 @@ const S = {
   takes: {}, loudV: {}, pewJump: 10, pewMin: 14, pewDur: 450, learn: true, help: 0.5
 };
 const PROFILE_KEYS = ['steer', 'cal', 'center', 'refDb', 'floorDb', 'slope', 'T', 'refV', 'tau', 'turnRange', 'trim', 'pitchCalVer', 'low', 'high', 'soft', 'loud', 'varV', 'outlier', 'vowelCalVer', 'takes', 'volSens', 'loudV', 'pewJump', 'pewMin', 'pewDur', 'learn', 'help', 'invert', 'comp', 'tricks', 'vDead', 'dead', 'autoLv', 'autoC'];
-(() => { // without a current profile of our own, start from the one Flight Singulator saved on this device (read only)
-  const flight = mkStore('voxwing.'), who = (flight.get('pilots', null) || {}).active;
-  const current = p => { // drop calibrations made by an older version
-    if (!p) return null; p = SAFE.profile(p, S); const cal = p.cal;
-    return { ...p, cal: { vowel: !!cal.vowel && p.vowelCalVer === VOWEL_CAL_VER, pitch: !!cal.pitch && p.pitchCalVer === 2 } };
-  };
-  const own = current(store.get('profile', null)), fly = who && current(flight.get('profile:' + who, null)), ready = p => p && (p.cal.vowel || p.cal.pitch);
-  Object.assign(S, (ready(own) || !ready(fly) ? own : { ...fly, help: own ? own.help ?? S.help : S.help }) || {});
-})();
-const saveProfile = () => store.set('profile', Object.fromEntries(PROFILE_KEYS.map(k => [k, S[k]])));
+const S_DEF = JSON.parse(JSON.stringify(S));
+function loadPlayer() { // the voice setup of whoever is playing, shared with Flight: see shared/player.js
+  const def = JSON.parse(JSON.stringify(S_DEF)); PROFILE_KEYS.forEach(k => { S[k] = def[k]; }); Object.assign(S, SAFE.profile(PLAYER.voice('racing'), def), { lvAdj: 0, bias: 0 });
+  if (S.cal.pitch && S.pitchCalVer !== 2) S.cal.pitch = false; if (S.cal.vowel && S.vowelCalVer !== VOWEL_CAL_VER) S.cal.vowel = false; // made by an older version: redo it
+  try { computePvar(); syncInputs(); } catch (e) {} // nor do these at boot
+  try { A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; A.envS = null; } catch (e) {} // A doesn't exist yet at boot
+}
+loadPlayer();
+const saveProfile = () => PLAYER.saveVoice('racing', Object.fromEntries(PROFILE_KEYS.map(k => [k, S[k]])));
 const CALM = matchMedia('(prefers-reduced-motion:reduce)').matches;
 // phase: menu | calib | check | race | pause | results
 let phase = 'menu', run = null, shakeAmt = 0;
@@ -1491,7 +1491,7 @@ function launch(id) { // the new circuit is built behind the wipe
 }
 function showMenu() {
   phase = 'menu'; showHud(false); hideOverlays(); clearToasts(); clearTrail(); coach(null); clearShots(); if (run && run.net) { run = null; NET.leave(); soloGrid(); }
-  $('menu').hidden = false; const mic = S.mode === 'mic'; attract();
+  $('menu').hidden = false; const mic = S.mode === 'mic'; attract(); $('mPlayer').textContent = PLAYER.short;
   $('menuSteer').textContent = !mic ? IS_TOUCH ? 'Touch controls' : 'Keyboard' : S.steer === 'vowel' ? 'Vowel steering' : 'Pitch steering';
   $('mSwitch').hidden = $('mRecal').hidden = $('mCheck').hidden = !mic; $('mVoice').hidden = mic; $('mSwitch').textContent = S.steer === 'vowel' ? 'Switch to pitch' : 'Switch to vowels';
   $('trackList').innerHTML = allTracks().map(t => { const b = bests[t.key || t.id]; return `<button class="run${t.daily ? ' daily' : ''}" data-run="${t.id}">${trackPic(t)}<b>${t.name}</b><span class="diff">${t.daily ? 'New circuit every day' : ['', 'Easy', 'Medium', 'Hard'][t.diff] + `, ${(buildPath(t).L / 1000).toFixed(1)} km`}</span><div class="meta"><span class="stars">${starStr(b ? b.stars : 0)}</span><span>${b ? fmt(b.time) : 'not raced'}</span></div></button>`; }).join('');
@@ -1525,7 +1525,8 @@ function startRace(id, net) {
   if (net) { toast('Get ready', 'var(--ink)'); NET.status('ready'); }
 }
 const standings = () => cars.map(c => ({ c, t: c.fin || G.t + (LAPS * TR.L - c.prog) / Math.max(30, c.skill || 40) })).sort((a, b) => a.t - b.t);
-const orderHtml = rows => rows.map((r, i) => `<li class="${r.c.me ? 'me' : ''}">${i + 1}<i style="background:#${r.c.color.toString(16).padStart(6, '0')}"></i>${r.c.name}<span>${run.net && !r.c.fin ? 'racing' : fmt(r.t)}</span></li>`).join('');
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const orderHtml = rows => rows.map((r, i) => `<li class="${r.c.me ? 'me' : ''}">${i + 1}<i style="background:#${r.c.color.toString(16).padStart(6, '0')}"></i>${esc(r.c.name)}<span>${run.net && !r.c.fin ? 'racing' : fmt(r.t)}</span></li>`).join('');
 const gridHtml = () => [['Best lap', fmt(G.bestLap)], ['Notes', G.notes], ['Drifts', G.drifts], ['Pew hits', G.hits], ['Nitros', G.nitros], ['Wall hits', G.crashes]].map(([k, v]) => `<div class="res"><b>${v}</b><span>${k}</span></div>`).join('');
 function showResults() {
   if (S.mode === 'mic') saveProfile();
@@ -1606,6 +1607,10 @@ $('setLearn').checked = S.learn; $('setLearn').onchange = e => { S.learn = e.tar
 $('setTricks').onchange = e => { S.tricks = e.target.checked; saveProfile(); };
 syncInputs();
 
+/* ---------------- players ---------------- */
+PLAYER.init({ save: saveProfile, load: loadPlayer, changed: () => { if (S.mode === 'mic' && !S.cal[S.steer]) startCalib(S.steer, false); else showMenu(); } });
+$('mPlayer').onclick = () => { hideOverlays(); PLAYER.open({ done: showMenu }); };
+
 /* ---------------- racing friends ---------------- */
 // Every phone drives its own car and tells the others where it is. The host's phone also drives the computer cars that fill the grid.
 const BOT = 1000001, SIZE = 8, FLAG = c => c.me ? (G.boost > 0 ? 1 : 0) : 0;
@@ -1622,7 +1627,7 @@ function netGrid(net) {
   const people = new Map(NET.players.map(p => [p.id, p])); let slot = 0; cars = [player]; rivals.forEach(r => { r.mesh.visible = false; }); player.safe = 0;
   net.grid.forEach((id, i) => {
     const bot = id >= BOT; let c; if (id === NET.id) { c = player; c.id = id; const col = people.get(id) && people.get(id).color; if (col !== undefined && col !== c.color) { c.color = col; c.mesh.userData.paint.color.setHex(col); } }
-    else { if (!bot && !people.has(id)) return; c = rivals[slot++]; const b = RIVALS[id - BOT]; cars.push(c); if (bot) dressCar(c, ...b); else { const p = people.get(id); dressCar(c, NET.nameOf(p.name), p.color, 0xffffff); c.tag = NET.tag(c.name, '#ffffff', 7); c.tag.position.set(0, 2.9, 0); c.mesh.add(c.tag); } c.id = id; c.human = !bot; c.remote = !bot || !NET.isHost; c.net = null; c.taken = false; c.mesh.visible = true; c.boost = false; if (bot) c.skill = [0, 46, 48.5, 51][run.def.diff] + (4 - (id - BOT)) * 0.95; }
+    else { if (!bot && !people.has(id)) return; c = rivals[slot++]; const b = RIVALS[id - BOT]; cars.push(c); if (bot) dressCar(c, ...b); else { const p = people.get(id); dressCar(c, NET.name(id), p.color, 0xffffff); c.tag = NET.tag(c.name, '#ffffff', 7); c.tag.position.set(0, 2.9, 0); c.mesh.add(c.tag); } c.id = id; c.human = !bot; c.remote = !bot || !NET.isHost; c.net = null; c.taken = false; c.mesh.visible = true; c.boost = false; if (bot) c.skill = [0, 46, 48.5, 51][run.def.diff] + (4 - (id - BOT)) * 0.95; }
     Object.assign(c, { prog: -6 - i * 7, d: i % 2 ? 3.4 : -3.4, v: 0, turn: 0, yawOff: 0, spin: 0, fin: 0, safe: 0 });
   });
   G.place = cars.length;
@@ -1689,7 +1694,7 @@ function step(dt, now) {
   const base = tall ? Math.min(88, 60 * Math.sqrt(1 / camera.aspect)) : 60; fovKick *= Math.pow(0.12, dt);
   const fov = base + (CALM ? 0 : player.v * 0.16 * m) + fovKick - (1 - m) * 16; camera.fov += (fov - camera.fov) * ease(5);
   X.Q.boost += ((CALM || !racing ? 0 : clamp((player.v - 46) / 40, 0, 0.35) + (G.boost > 0 ? 0.75 : 0)) - X.Q.boost) * ease(5); if (X.Q.boost < 0.02) X.Q.boost = 0;
-  const hub = !$('menu').hidden, wantX = racing || hub || tall || phase === 'calib' || phase === 'check' ? 0 : 0.2, wantY = racing ? 0 : hub ? 0.17 : tall ? 0.4 : 0; vx += (wantX - vx) * ease(3); vy += (wantY - vy) * ease(3);
+  const hub = !$('menu').hidden || PLAYER.showing, wantX = racing || hub || tall || phase === 'calib' || phase === 'check' ? 0 : 0.2, wantY = racing ? 0 : hub ? 0.17 : tall ? 0.4 : 0; vx += (wantX - vx) * ease(3); vy += (wantY - vy) * ease(3);
   if (Math.abs(vx) + Math.abs(vy) > 0.002) camera.setViewOffset(innerWidth, innerHeight, -vx * innerWidth, vy * innerHeight, innerWidth, innerHeight); else if (camera.view && camera.view.enabled) camera.clearViewOffset(); else camera.updateProjectionMatrix();
   camera.lookAt(lA); if (!CALM) camera.rotateZ(-player.turn * 0.035 * m); if (phase === 'race') hud();
 }
@@ -1707,7 +1712,7 @@ SAFE.init({
   hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, byHand, sound: () => SFX.ctx, halt: () => { if (phase === 'race' && !run.net) togglePause(); },
   home: () => $('room').hidden && (!$('intro').hidden || !$('menu').hidden),
   back() {
-    if (NET.back()) return;
+    if (PLAYER.back() || NET.back()) return;
     if (phase === 'race') togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
   }
 });
