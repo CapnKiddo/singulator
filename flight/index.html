@@ -16,8 +16,8 @@
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="stylesheet" href="/shared/fonts.css?v=23">
-<link rel="stylesheet" href="/shared/ui.css?v=23">
+<link rel="stylesheet" href="/shared/fonts.css?v=24">
+<link rel="stylesheet" href="/shared/ui.css?v=24">
 <style>
 #sing{left:50%;bottom:calc(74px + var(--sb));translate:-50% 0;display:flex;gap:10px;font-weight:700;font-size:22px;white-space:nowrap}
 #sing .lbl{color:var(--gold)}#singYou.ok{color:var(--good)}
@@ -222,12 +222,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=23"></script>
-<script src="/vendor/three.min.js?v=23"></script>
-<script src="/shared/gfx.js?v=23"></script>
-<script src="/shared/ui.js?v=23"></script>
-<script src="/shared/player.js?v=23"></script>
-<script src="/shared/net.js?v=23"></script>
+<script src="/shared/safe.js?v=24"></script>
+<script src="/vendor/three.min.js?v=24"></script>
+<script src="/shared/gfx.js?v=24"></script>
+<script src="/shared/ui.js?v=24"></script>
+<script src="/shared/player.js?v=24"></script>
+<script src="/shared/net.js?v=24"></script>
 <script>
 (() => {
 'use strict';
@@ -1907,7 +1907,7 @@ $('mSwitch').onclick = () => {
 let micBusy = false;
 async function startMic(steer) {
   if (micBusy) return; micBusy = true; sfxInit(); const m = $('micErr'), slow = setTimeout(() => { m.hidden = false; m.textContent = 'Tap “Allow” so the game can hear you.'; }, 700);
-  try { await initMic(); m.hidden = true; S.mode = 'mic'; store.set('hand', false); hideOverlays(); startCalib(steer, !!S.cal[steer]); }
+  try { await initMic(); m.hidden = true; S.mode = 'mic'; hideOverlays(); startCalib(steer, !!S.cal[steer]); }
   catch (e) { hideOverlays(); $('intro').hidden = false; phase = 'intro'; m.hidden = false; m.textContent = SAFE.micError(e); m.scrollIntoView({ block: 'nearest' }); }
   finally { clearTimeout(slow); micBusy = false; }
 }
@@ -1922,7 +1922,7 @@ async function micLost() { // it stopped in the middle of things: get it back qu
 }
 $('btnVowel').onclick = () => startMic('vowel');
 $('btnPitch').onclick = () => startMic('pitch');
-$('btnKb').onclick = () => { sfxInit(); store.set('hand', true); S.mode = 'kb'; showMenu(); };
+$('btnKb').onclick = () => { sfxInit(); S.mode = 'kb'; showMenu(); };
 if (IS_TOUCH) { $('btnKb').textContent = 'Play with touch controls'; $('keyM').hidden = true; }
 if (IS_MOBILE) $('mobileTip').hidden = false;
 document.querySelectorAll('#touch .tb').forEach(b => {
@@ -2174,7 +2174,7 @@ SAFE.init({
     if (phase === 'fly' || (phase === 'menu' && !$('pause').hidden)) togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
   }
 });
-if (store.get('hand', false)) { S.mode = 'kb'; showMenu(); } // someone who plays by hand goes straight to the menu
+SAFE.askMic({ title: 'Fly with your voice?', text: (NET.pending ? 'A friend invited you. ' : '') + 'You sing to fly the plane, so the game needs your microphone. Your voice never leaves your device.', yes: () => $(S.steer === 'pitch' && S.cal.pitch ? 'btnPitch' : 'btnVowel').click(), no: () => $('btnKb').click() });
 requestAnimationFrame(frame);
 
 window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, X, camera, startRun, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, friends, get phase() { return phase; }, get ghostVis() { return ghost.visible; }, ghost, ghostTag };

@@ -285,3 +285,5 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
 @media (max-height:520px){#results .btns{position:sticky;bottom:0;z-index:1}#results .resGrid{grid-template-columns:repeat(7,auto);gap:6px 18px}#results .res b{font-size:20px}#results .res span{font-size:13px}#results .bigStars{font-size:44px}#results .tip{max-width:520px}}
 @media (max-width:480px){.tabs{gap:0;margin:0 10px}.tab{padding:0 min(2.6vw,11px);font-size:min(4.2vw,17px)}.tab #badgeCount{display:none}}
 .run.first{order:-3}
+#micAsk{z-index:8}body:has(#micAsk) #intro{visibility:hidden}#micAsk::before{background:rgba(var(--deep),.86)}#micAsk .card{margin:auto;width:min(520px,100%)}#micAsk .later{align-self:flex-start}
+@media (orientation:portrait) and (max-width:760px){#micAsk .btns>*{flex:1 1 100%;min-height:62px}}

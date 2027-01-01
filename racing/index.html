@@ -10,8 +10,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="/shared/fonts.css?v=23">
-<link rel="stylesheet" href="/shared/ui.css?v=23">
+<link rel="stylesheet" href="/shared/fonts.css?v=24">
+<link rel="stylesheet" href="/shared/ui.css?v=24">
 <style>
 :root{--deep:20,12,30;--accent:#ff6a3d;--on:#1e0904}
 .run,.badge{background:rgba(62,40,78,.9)}.run.daily{background:#8a3a14}
@@ -226,12 +226,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=23"></script>
-<script src="/vendor/three.min.js?v=23"></script>
-<script src="/shared/gfx.js?v=23"></script>
-<script src="/shared/ui.js?v=23"></script>
-<script src="/shared/player.js?v=23"></script>
-<script src="/shared/net.js?v=23"></script>
+<script src="/shared/safe.js?v=24"></script>
+<script src="/vendor/three.min.js?v=24"></script>
+<script src="/shared/gfx.js?v=24"></script>
+<script src="/shared/ui.js?v=24"></script>
+<script src="/shared/player.js?v=24"></script>
+<script src="/shared/net.js?v=24"></script>
 <script>
 (() => {
 'use strict';
@@ -1602,7 +1602,7 @@ $('mSwitch').onclick = () => { const next = S.steer === 'vowel' ? 'pitch' : 'vow
 let micBusy = false;
 async function startMic(steer) {
   if (micBusy) return; micBusy = true; sfxInit(); const m = $('micErr'), slow = setTimeout(() => { m.hidden = false; m.textContent = 'Tap “Allow” so the game can hear you.'; }, 700);
-  try { await initMic(); m.hidden = true; S.mode = 'mic'; store.set('hand', false); hideOverlays(); startCalib(steer, !!S.cal[steer]); }
+  try { await initMic(); m.hidden = true; S.mode = 'mic'; hideOverlays(); startCalib(steer, !!S.cal[steer]); }
   catch (e) { hideOverlays(); $('intro').hidden = false; phase = 'menu'; m.hidden = false; m.textContent = SAFE.micError(e); m.scrollIntoView({ block: 'nearest' }); }
   finally { clearTimeout(slow); micBusy = false; }
 }
@@ -1615,7 +1615,7 @@ async function micLost() { // it stopped in the middle of things: get it back qu
   try { await initMic(); if (phase === 'calib') enterStep(performance.now(), true); toast2('Microphone is back', 'var(--good)'); }
   catch (e) { if (phase === 'race' && !run.net) togglePause(); SAFE.notice('mic', SAFE.micError(e), [['Try again', micLost], [IS_TOUCH ? 'Use touch controls' : 'Use the keyboard', byHand]]); }
 }
-$('btnVowel').onclick = () => startMic('vowel'); $('btnPitch').onclick = () => startMic('pitch'); $('btnKb').onclick = () => { sfxInit(); store.set('hand', true); S.mode = 'kb'; showMenu(); };
+$('btnVowel').onclick = () => startMic('vowel'); $('btnPitch').onclick = () => startMic('pitch'); $('btnKb').onclick = () => { sfxInit(); S.mode = 'kb'; showMenu(); };
 if (IS_TOUCH) { $('btnKb').textContent = 'Play with touch controls'; $('keyM').hidden = true; }
 if (IS_MOBILE) $('mobileTip').hidden = false;
 document.querySelectorAll('#touch .tb').forEach(b => {
@@ -1745,7 +1745,7 @@ SAFE.init({
     if (phase === 'race' || (phase === 'menu' && !$('pause').hidden)) togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
   }
 });
-if (store.get('hand', false)) { S.mode = 'kb'; showMenu(); } // someone who plays by hand goes straight to the menu
+SAFE.askMic({ title: 'Drive with your voice?', text: (NET.pending ? 'A friend invited you. ' : '') + 'You sing to drive the car, so the game needs your microphone. Your voice never leaves your device.', yes: () => $(S.steer === 'pitch' && S.cal.pitch ? 'btnPitch' : 'btnVowel').click(), no: () => $('btnKb').click() });
 requestAnimationFrame(frame);
 if (document.fonts) document.fonts.load('italic 700 60px "Chakra Petch"').then(() => refreshSigns()).catch(() => {});
 })();

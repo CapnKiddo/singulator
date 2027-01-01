@@ -82,6 +82,19 @@ function micError(e) {
   if (n === 'NotReadableError' || n === 'AbortError') return `Another app is using the microphone, maybe a call. Close it and try again${by}.`;
   return `The microphone didn’t start (${n || 'unknown problem'}). Try again${by}.`;
 }
+/* Asks for the microphone every time a game is opened, whatever was answered before. The browser shows its own box only while it has
+ * no saved answer, and never again after a block, so this question comes first and says what to do in each case. */
+let askBox = null;
+function askMic({ title, text, yes, no }) {
+  const o = askBox = document.createElement('div'), tag = (t, txt, cls) => { const e = document.createElement(t); e.textContent = txt; if (cls) e.className = cls; return e; };
+  o.id = 'micAsk'; o.className = 'overlay'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-labelledby', 'micAskT');
+  const card = tag('div', '', 'card'), h = tag('h2', title), p = tag('p', text), row = tag('div', '', 'btns'), on = tag('button', 'Turn on microphone', 'go big'), by = tag('button', `Use ${H.hand}`, 'go alt'), later = tag('button', 'See how to play first', 'go alt small later');
+  h.id = 'micAskT'; row.append(on, by); card.append(h, p, row, later); o.append(card); document.body.append(o);
+  const shut = fn => () => { closeAsk(); if (fn) fn(); }; on.onclick = shut(yes); by.onclick = shut(no); later.onclick = shut();
+  const say = state => { if (state === 'denied') { p.textContent = micError({ name: 'NotAllowedError' }); on.textContent = 'Try again'; } else { p.textContent = text + (state === 'prompt' ? ' Your phone or browser will ask too, so tap Allow there.' : ''); on.textContent = 'Turn on microphone'; } };
+  try { navigator.permissions.query({ name: 'microphone' }).then(s => { say(s.state); s.onchange = () => say(s.state); }).catch(() => {}); } catch (e) {}
+}
+function closeAsk() { if (askBox) askBox.remove(); askBox = null; }
 document.addEventListener('pointerdown', wake, true); document.addEventListener('keydown', wake, true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 
@@ -112,5 +125,5 @@ function profile(p, def) { // a saved voice profile with anything damaged left o
 }
 const records = o => isObj(o) ? Object.fromEntries(Object.entries(o).filter(e => isObj(e[1]))) : {};
 
-return { init(h) { H = h; ready = true; clear('load'); }, notice, clear, graphics, mic, micOn, micTick, micStalled, micError, wake, arm, save, keep, profile, records, get showing() { return bar && !bar.hidden ? barKey : ''; } };
+return { init(h) { H = h; ready = true; clear('load'); }, notice, clear, graphics, mic, micOn, micTick, micStalled, micError, askMic, wake, arm, save, keep, profile, records, get showing() { return bar && !bar.hidden ? barKey : ''; } };
 })();
