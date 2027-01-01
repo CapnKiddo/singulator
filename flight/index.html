@@ -16,8 +16,8 @@
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="stylesheet" href="/shared/fonts.css?v=24">
-<link rel="stylesheet" href="/shared/ui.css?v=24">
+<link rel="stylesheet" href="/shared/fonts.css?v=25">
+<link rel="stylesheet" href="/shared/ui.css?v=25">
 <style>
 #sing{left:50%;bottom:calc(74px + var(--sb));translate:-50% 0;display:flex;gap:10px;font-weight:700;font-size:22px;white-space:nowrap}
 #sing .lbl{color:var(--gold)}#singYou.ok{color:var(--good)}
@@ -104,7 +104,7 @@
       <div class="mode">
         <span class="tag hard">Harder</span>
         <h2>Pitch steering</h2>
-        <p>Sing above your comfortable note to turn right and below it to turn left. Melody courses are harder in this mode.</p>
+        <p>Sing above your comfortable note to turn right and below it to turn left.<span data-song> Melody courses are harder in this mode.</span></p>
         <div class="btns"><button class="go alt" id="btnPitch">Fly with pitch</button></div>
       </div>
     </details>
@@ -161,9 +161,9 @@
   </header>
   <div class="deck">
     <p class="tip" id="iosTip" hidden style="padding:0 var(--sr) 0 var(--sl)">To install on iPhone: in Safari, tap the Share button, then “Add to Home Screen”.</p>
-    <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="fly">Fly</button><button class="tab" data-tab="songs">Songs</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="badges">Badges <span id="badgeCount"></span></button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
+    <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="fly">Fly</button><button class="tab" data-tab="songs" data-song>Songs</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="badges">Badges <span id="badgeCount"></span></button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
     <section class="pane" id="pane-fly"><div class="rail"><div class="in" id="dailyList"></div><div class="in" id="freeList"></div><button class="run" id="mFriends"><i id="friendsPic"></i><b>Fly with friends</b><span class="diff">Each on their own phone</span><div class="meta"><span>2 to 6 players</span></div></button><button class="run" id="mParty"><i id="partyPic"></i><b>Party mode</b><span class="diff">Pass the phone, top score wins</span><div class="meta"><span>2 or more players</span></div></button></div></section>
-    <section class="pane" id="pane-songs" hidden><p class="tip">Each ring is a note. Hum it as you fly through for a bonus, in any octave. Beat your best and its ghost flies with you.</p><div class="rail" id="songList"></div></section>
+    <section class="pane" id="pane-songs" data-song hidden><p class="tip">Each ring is a note. Hum it as you fly through for a bonus, in any octave. Beat your best and its ghost flies with you.</p><div class="rail" id="songList"></div></section>
     <section class="pane" id="pane-paint" hidden><p class="tip">Earn stars in any flight to unlock new paint.</p><div class="paints" id="paintList"></div></section>
     <section class="pane" id="pane-badges" hidden><div class="rail" id="badgeList"></div></section>
     <section class="pane" id="pane-voice" hidden><h2 id="menuSteer" style="margin-left:var(--sl)"></h2><p class="tip" id="voiceTip"></p><div class="btns"><button class="go small" id="mVoice" hidden>Fly with your voice</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button><button class="go alt small" id="mSwitch"></button><button class="go alt small" id="mSet">Settings</button></div></section>
@@ -222,12 +222,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=24"></script>
-<script src="/vendor/three.min.js?v=24"></script>
-<script src="/shared/gfx.js?v=24"></script>
-<script src="/shared/ui.js?v=24"></script>
-<script src="/shared/player.js?v=24"></script>
-<script src="/shared/net.js?v=24"></script>
+<script src="/shared/safe.js?v=25"></script>
+<script src="/vendor/three.min.js?v=25"></script>
+<script src="/shared/gfx.js?v=25"></script>
+<script src="/shared/ui.js?v=25"></script>
+<script src="/shared/player.js?v=25"></script>
+<script src="/shared/net.js?v=25"></script>
 <script>
 (() => {
 'use strict';
@@ -273,8 +273,12 @@ const saveProfile = () => PLAYER.saveVoice('flight', Object.fromEntries(PROFILE_
 let phase = 'intro'; // intro | calib | menu | fly | pause | results
 
 /* ---------------- songs (public domain) ---------------- */
+// OFF for players since site version 25: the songs need real testing first. Everything that belongs to them (the tab, the notes on
+// rings, "Match the tone", the in-tune bonus, guide tones, the badge) hangs on this one switch. To try them: /flight/?songs=1
+// To bring them back: set SONGS_LIVE to true, and mention them again in the chooser's text.
+const SONGS_LIVE = false, SONGS_ON = SONGS_LIVE || new URLSearchParams(location.search).get('songs') === '1';
 // [semitones above tonic, beats]
-const SONGS = [
+const ALL_SONGS = [
   { id: 'auld', name: 'Auld Lang Syne', tag: '🎆 New Year', diff: 2, weave: 0.26, sky: 'night', festive: true, notes: [[-5,1],[0,1.5],[0,0.5],[0,1],[4,1],[2,1.5],[0,0.5],[2,1],[4,1],[0,1.5],[0,0.5],[4,1],[7,1],[9,3],[9,1],[7,1.5],[4,0.5],[4,1],[0,1],[2,1.5],[0,0.5],[2,1],[4,1],[0,1.5],[-3,0.5],[-3,1],[-5,1],[0,3]] },
   { id: 'mary', name: 'Mary Had a Little Lamb', diff: 1, weave: 0.16, sky: 'day', notes: [[4,1],[2,1],[0,1],[2,1],[4,1],[4,1],[4,2],[2,1],[2,1],[2,2],[4,1],[7,1],[7,2]] },
   { id: 'twinkle', name: 'Twinkle Twinkle', diff: 1, weave: 0.2, sky: 'night', notes: [[0,1],[0,1],[7,1],[7,1],[9,1],[9,1],[7,2],[5,1],[5,1],[4,1],[4,1],[2,1],[2,1],[0,2]] },
@@ -286,6 +290,8 @@ const SONGS = [
   { id: 'grace', name: 'Amazing Grace', diff: 3, weave: 0.4, sky: 'dawn', notes: [[-5,1],[0,2],[4,0.5],[0,0.5],[4,2],[2,1],[0,2],[-3,1],[-5,2],[-5,1],[0,2],[4,0.5],[0,0.5],[4,2],[2,1],[7,3]] },
   { id: 'saints', name: 'When the Saints', diff: 3, weave: 0.44, sky: 'day', notes: [[0,1],[4,1],[5,1],[7,3],[0,1],[4,1],[5,1],[7,3],[0,1],[4,1],[5,1],[7,1],[4,1],[0,1],[4,1],[2,3]] }
 ];
+const SONGS = SONGS_ON ? ALL_SONGS : [];
+if (!SONGS_ON) document.querySelectorAll('[data-song]').forEach(e => e.remove());
 const FREE_SECONDS = 90;
 const FREE_STARS = [1500, 3500, 6000];
 const freeStars = sc => FREE_STARS.filter(t => sc >= t).length;
@@ -1109,8 +1115,7 @@ function buildCourse(song) {
     yaw += song.weave * Math.sin(i * 0.9 + 0.6);
     pos = pos.clone().addScaledVector(fwdOf(yaw), dist); pos.y = 35 + (n - lo) * 7;
     const semis = n + run.tonic;
-    const label = '♪';
-    const ring = makeRing(pos, yaw, { note: { semis, i }, label });
+    const ring = makeRing(pos, yaw, SONGS_ON ? { note: { semis, i }, label: '♪' } : {});
     if (prev && i % 4 === 2) { const mid = prev.pos.clone().lerp(pos, 0.5).addScaledVector(rightOf(yaw), (i % 8 === 2 ? 1 : -1) * 6); mid.y += 2; makeBalloon(mid); }
     rings.push(ring); prev = ring; dist = 100 + beats * 70;
   });
@@ -1148,10 +1153,10 @@ function resolve(ring, hit) {
     const mult = 1 + Math.floor(G.streak / 3); G.score += 100 * mult;
     toast(mult > 1 ? `+${100 * mult}  ×${mult}` : '+100', 'var(--good)'); fovKick = 5;
     if (G.streak > 0 && G.streak % 5 === 0) setTimeout(() => phase === 'fly' && toast2(G.streak >= 15 ? `Unstoppable! ${G.streak} in a row` : G.streak >= 10 ? `On fire! ${G.streak} in a row` : `${G.streak} in a row!`, 'var(--gold)'), 250);
-    if (ring.note) G.marks.push('🟩');
+    if (run.type === 'course') G.marks.push('🟩');
     if (ring.gold && run.type === 'free') { run.timeLeft += 3; G.score += 150; setTimeout(() => toast2('Gold ring · +3 s', 'var(--gold)'), 120); burst(ring.pos, 0xffd84d, 70, 22); }
     burst(ring.pos, 0xffb347, 40, 16); sfx.ring(ring.note ? f : 880 * (1 + (G.streak % 4) * 0.125));
-  } else { G.streak = 0; toast('Missed', 'var(--bad)'); sfx.miss(); if (ring.note) G.marks.push('⬛'); }
+  } else { G.streak = 0; toast('Missed', 'var(--bad)'); sfx.miss(); if (run.type === 'course') G.marks.push('⬛'); }
   if (hit && ring.note && S.mode === 'mic') {
     const s = sungSemis();
     if (s !== null && Math.abs(octFold(s - ring.note.semis)) <= 1) {
@@ -1296,13 +1301,14 @@ const BADGES = [
   { id: 'pilot',   icon: '🎓', name: 'Pilot’s license', desc: 'Finish First Flight' },
   { id: 'roll',    icon: '🌀', name: 'Barrel roll',     desc: 'Do a barrel roll' },
   { id: 'sharp',   icon: '🎯', name: 'Sharpshooter',    desc: 'Pop 5 balloons in one flight' },
-  { id: 'perfect', icon: '💯', name: 'Perfect course',  desc: 'Every ring of a melody course' },
+  { id: 'perfect', icon: '💯', name: 'Perfect course',  desc: SONGS_ON ? 'Every ring of a melody course' : 'Every ring of a daily course' },
   { id: 'tune',    icon: '🎵', name: 'Pitch perfect',   desc: '10 rings in tune in one flight' },
   { id: 'streak',  icon: '🔥', name: 'Unstoppable',     desc: '15 rings in a row' },
   { id: 'daily3',  icon: '📅', name: 'Regular',         desc: 'A 3-day daily streak' },
   { id: 'party',   icon: '🎉', name: 'Party animal',    desc: 'Finish a party' }
 ];
 const earned = store.get('badges', {});
+if (!SONGS_ON && !earned.tune) BADGES.splice(BADGES.findIndex(b => b.id === 'tune'), 1); // can't be earned without songs
 function award(id) { if (earned[id]) return null; earned[id] = Date.now(); store.set('badges', earned); return BADGES.find(b => b.id === id); }
 function badgeMenu() {
   $('badgeCount').textContent = `${BADGES.filter(b => earned[b.id]).length}/${BADGES.length}`;
@@ -1439,7 +1445,7 @@ function showHud(on) {
   $('touch').hidden = !(on && touchMode);
   if (on && touchMode) { $('pitch').hidden = true; $('right').hidden = true; }
   $('roll').hidden = $('fire').hidden = !S.tricks;
-  $('sTimeLbl').textContent = run && run.type === 'course' ? 'Notes' : run && run.type === 'tut' ? 'Lesson' : 'Time';
+  $('sTimeLbl').textContent = run && run.type === 'course' ? SONGS_ON ? 'Notes' : 'Course' : run && run.type === 'tut' ? 'Lesson' : 'Time';
   if (!on) { $('crewHud').hidden = true; $('target').hidden = true; $('sing').hidden = true; }
   if (!$('coach').hidden) coachPos();
 }
@@ -1764,7 +1770,7 @@ function showMenu() {
   $('dailyList').innerHTML = `<button class="run daily" data-run="daily">${songPic({ ...ds, sky: ds.sky || 'sunset' })}<b>${ds.name}</b><span class="diff">${dailyStreakNow() > 1 ? `🔥 ${dailyStreakNow()}-day streak` : 'A new course every day'}</span><div class="meta"><span class="stars">${starStr(db ? db.stars : 0)}</span><span>${db ? `Today ${db.score}` : 'not flown today'}</span></div></button>`;
   const fb = bests.free;
   $('freeList').innerHTML = `<button class="run tut${store.get(tutKey(), false) ? '' : ' first'}" data-run="tut">${TUT_PIC}<b>First Flight</b><span class="diff">Six quick lessons</span><div class="meta"><span>${store.get(tutKey(), false) ? 'Done ✓' : 'Start here'}</span></div></button>` + `<button class="run free" data-run="free">${FREE_PIC}<b>Free Flight</b><span class="diff">${FREE_SECONDS} seconds, endless rings</span><div class="meta"><span class="stars">${starStr(fb ? fb.stars || freeStars(fb.score) : 0)}</span><span>${fb ? fb.score : 'not flown yet'}</span></div></button>`;
-  $('songList').innerHTML = SONGS.map(s => {
+  if (SONGS_ON) $('songList').innerHTML = SONGS.map(s => {
     const b = bests[s.id];
     return `<button class="run" data-run="${s.id}">${songPic(s)}<b>${s.name}</b><span class="diff">${['', 'Easy', 'Medium', 'Hard'][s.diff]}, ${s.notes.length} notes${s.tag ? ` <span style="color:var(--gold)">${s.tag}</span>` : ''}</span><div class="meta"><span class="stars">${starStr(b ? b.stars : 0)}</span><span>${b ? `${b.score} · ♪${b.tune}/${s.notes.length}` : 'not flown'}</span></div></button>`;
   }).join('');
@@ -1853,7 +1859,7 @@ function showResults() {
   $('resBest').hidden = !(isBest && G.score > 0);
   if (run.net) { $('rRetry').textContent = 'Back to the room'; $('rRetry').hidden = !NET.room; $('rMenu').textContent = 'Leave room'; $('rShare').hidden = true; friendsBoard(); }
   const cells = [['Score', G.score], ['Rings', course ? `${G.hit}/${n}` : `${G.hit}/${G.total}`], ['Best streak', G.best]];
-  if (course && S.mode === 'mic') cells.push(['In tune', `${G.tune}/${n}`]);
+  if (SONGS_ON && course && S.mode === 'mic') cells.push(['In tune', `${G.tune}/${n}`]);
   cells.push(['Balloons', G.pops], ['Barrel rolls', G.tricks], ['Splashes', G.crashes]);
   $('resGrid').innerHTML = cells.map(([k, v]) => `<div class="res"><b>${v}</b><span>${k}</span></div>`).join('');
   $('results').hidden = false; UI.count($('resGrid').querySelector('b'), G.score);
@@ -1950,7 +1956,7 @@ $('setInv').onchange = e => { S.invert = e.target.checked; layoutStrip(); savePr
 $('setComp').onchange = e => { S.comp = e.target.checked; syncPause(); saveProfile(); };
 $('setSound').checked = SFX.on; $('setSound').onchange = e => setSound(e.target.checked);
 $('setClips').checked = CLIP.on; $('setClips').onchange = e => setClips(e.target.checked); if (!CLIP_OK) $('setClips').closest('.set').hidden = true;
-$('setGuide').checked = SFX.guide; $('setGuide').onchange = e => { SFX.guide = e.target.checked; store.set('guide2', SFX.guide); };
+$('setGuide').closest('.set').hidden = !SONGS_ON; $('setGuide').checked = SFX.guide; $('setGuide').onchange = e => { SFX.guide = e.target.checked; store.set('guide2', SFX.guide); };
 $('setClimb').value = S.volSens; $('oClimb').textContent = S.volSens;
 $('setClimb').addEventListener('change', saveProfile);
 $('setAutoLv').onchange = e => { S.autoLv = e.target.checked; S.lvAdj = 0; syncPause(); saveProfile(); };
