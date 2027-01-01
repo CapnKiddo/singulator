@@ -13,6 +13,8 @@ const peerId = code => 'singulator1-' + code; // stays the same, so a phone with
 const SPARE = [0xff5a2c, 0x2f8cff, 0x35c46a, 0xffd23d, 0xff6bd6, 0x8b5cf6, 0xf2f2f7];
 const near = (a, b) => Math.abs((a >> 16) - (b >> 16)) + Math.abs((a >> 8 & 255) - (b >> 8 & 255)) + Math.abs((a & 255) - (b & 255)) < 110;
 const KEY = [...crypto.getRandomValues(new Uint32Array(2))].map(x => x.toString(36)).join(''); // only so the host can tell a player who dropped out and came back from a new one
+const KNOCKS = 12, FLOOD = 1200; // people at the door at once, and messages from one phone in a burst
+function meter(most, perSec) { let left = most, at = performance.now(); return () => { const now = performance.now(); left = Math.min(most, left + (now - at) / 1000 * perSec); at = now; if (left < 1) return false; left--; return true; }; }
 let H = null, R = null, pending = null, retries = 0, view = 'entry', note = '', timer = 0, sender = 0, lastTick = 0;
 
 /* ---------------- connection ---------------- */
@@ -44,7 +46,7 @@ async function host() {
   show('busy', 'Making your room…');
   try { await loadLib(); } catch (e) { return fail('You seem to be offline. Check your connection and try again.'); }
   const code = newCode(), peer = new Peer(peerId(code), peerOpts());
-  R = { code, host: true, me: 0, next: 1, peer, players: new Map(), course: (H.courses()[0] || {}).id, playing: false, cfg: null, out: new Set() };
+  R = { code, host: true, me: 0, next: 1, peer, players: new Map(), course: (H.courses()[0] || {}).id, playing: false, cfg: null, out: new Set(), known: new Set(), locked: false, knocks: 0 };
   R.players.set(0, { id: 0, ...mine(), st: 'room', last: 0 }); const my = R;
   const t = setTimeout(() => { if (R === my && !my.live) fail('The room service didn’t answer. Try again in a moment.'); }, 15000);
   peer.on('open', () => { if (R !== my) return; clearTimeout(t); if (!my.live) { my.live = true; beat(); show('room'); } });
@@ -53,23 +55,28 @@ async function host() {
   keepAlive(peer);
 }
 function greet(c, my) { // host: someone is knocking
-  let id = null; const shut = why => { put(c, { t: 'no', why }); setTimeout(() => c.close(), 500); };
-  const gone = () => { if (R === my && id !== null) remove(id); };
+  let id = null, waiting = true; const settle = () => { if (waiting) { waiting = false; my.knocks--; clearTimeout(late); } };
+  const shut = why => { settle(); put(c, { t: 'no', why }); setTimeout(() => c.close(), 500); };
+  const gone = () => { settle(); if (R === my && id !== null) remove(id); };
+  my.knocks++; const late = setTimeout(() => { settle(); c.close(); }, 20000); // connected but never said hello
+  if (c.serialization !== 'json' || my.knocks > KNOCKS) { settle(); c.close(); return; }
+  const flood = meter(FLOOD, FLOOD / 4), chatty = meter(60, 6); // far more than a real phone sends, even one that catches up after a pause
   c.on('data', m => {
     if (R !== my || !m || typeof m !== 'object') return;
+    if (!flood()) { c.close(); return gone(); }
     if (id === null) {
       if (m.t !== 'hi') return;
-      if (m.v !== VER) return shut('version'); const key = typeof m.k === 'string' && m.k.length < 32 ? m.k : null, old = key && [...R.players.values()].find(p => p.key === key); if (old) remove(old.id); if (key && my.out.has(key)) return shut('removed'); if (R.players.size >= MAX) return shut('full');
+      if (m.v !== VER) return shut('version'); const key = typeof m.k === 'string' && m.k.length < 32 ? m.k : null, old = key && [...R.players.values()].find(p => p.key === key); if (old) remove(old.id); if (key && my.out.has(key)) return shut('removed'); if (my.locked && !(key && my.known.has(key))) return shut('locked'); if (R.players.size >= MAX) return shut('full');
       if (typeof m.name !== 'string' || !int(m.color, 0, 0xffffff)) return shut('version');
       const want = PLAYER.okName(m.name) ? m.name : PLAYER.madeUp(), taken = n => [...R.players.values()].some(p => p.name.toLowerCase() === n.toLowerCase()); let name = want; for (let i = 2; taken(name); i++) { name = `${[...want].slice(0, 12).join('').trim()} ${i}`; if (!PLAYER.okName(name)) name = PLAYER.madeUp(); }
       let color = m.color; const used = [...R.players.values()].map(p => p.color); if (used.some(u => near(u, color))) color = SPARE.find(q => !used.some(u => near(u, q))) || color; // two cars in the same paint are hard to tell apart
-      id = R.next++; R.players.set(id, { id, name, color, st: 'room', last: performance.now(), conn: c, key });
+      settle(); if (key) my.known.add(key); id = R.next++; R.players.set(id, { id, name, color, st: 'room', last: performance.now(), conn: c, key });
       put(c, { ...roomMsg(), t: 'in', id }); toAll(roomMsg(), id); render(); return;
     }
     const p = R.players.get(id); if (!p) return; p.last = performance.now();
     if (m.t === 's' && p.st !== 'room' && nums(m.d, H.size)) { p.d = m.d; H.state(id, m.d); }
-    else if (m.t === 'e') { const e = okEvent(m.e); if (e && p.st !== 'room') { toAll({ t: 'e', from: id, e }, id); H.event(id, e); } }
-    else if (m.t === 'st' && ['room', 'ready', 'done'].includes(m.s)) setSt(id, m.s);
+    else if (m.t === 'e') { const e = okEvent(m.e); if (e && chatty() && p.st !== 'room') { toAll({ t: 'e', from: id, e }, id); H.event(id, e); } }
+    else if (m.t === 'st' && ['room', 'ready', 'done'].includes(m.s)) { if (m.s !== p.st && chatty()) setSt(id, m.s); }
     else if (m.t === 'bye') remove(id);
   });
   c.on('close', gone); c.on('error', gone);
@@ -97,7 +104,7 @@ function takeRoom(m) { // guest: the host's list of who is here
   if (H.courses().some(c => c.id === m.course)) R.course = m.course; R.playing = !!m.playing; render();
 }
 function hear(m) { // guest: a message from the host
-  if (m.t === 'no') return fail(m.why === 'full' ? `That room is full. Rooms hold ${MAX} players.` : m.why === 'removed' ? 'The player who made the room removed you.' : 'You and your friend have different versions of the game. Reload the page on both and try again.');
+  if (m.t === 'no') return fail(m.why === 'full' ? `That room is full. Rooms hold ${MAX} players.` : m.why === 'removed' ? 'The player who made the room removed you.' : m.why === 'locked' ? 'That room is locked. Ask your friend to unlock it, then try again.' : 'You and your friend have different versions of the game. Reload the page on both and try again.');
   if (m.t === 'in') { if (!int(m.id, 1, 1e6)) return; R.me = m.id; const my = R; setTimeout(() => { if (R === my) retries = 0; }, 15000); takeRoom(m); beat(); return show('room'); }
   if (R.me === null) return;
   if (m.t === 'room') takeRoom(m);
@@ -189,7 +196,8 @@ function render(fresh) {
     const L = [...R.players.values()], hostP = R.players.get(0), busy = L.filter(p => p.st === 'play' || p.st === 'ready');
     const top = el('div', 'netTop'), c = el('div'); c.append(el('span', '', 'Room code'), el('b', 'netBig', R.code)); const inv = btn('go' + (L.length > 1 ? ' alt' : ''), 'Invite friends', () => invite(inv)); top.append(c, inv); K.push(top);
     const crew = el('div', 'crew'); for (const p of L) { const d = el('div'), i = el('i'); i.style.background = hex(p.color); d.append(i, el('b', '', shown(p)), el('span', '', p.id === R.me ? 'You' : busy.includes(p) ? 'Still playing' : p.id === 0 ? 'Host' : 'Ready')); if (p.id !== R.me) { const o = btn('chipBtn more', '⋯', () => { picked = picked === p.id ? null : p.id; render(); }); o.setAttribute('aria-label', `Options for ${shown(p)}`); o.setAttribute('aria-expanded', picked === p.id); d.append(o); } crew.append(d); if (picked === p.id && p.id !== R.me) crew.append(options(p)); } K.push(crew);
-    if (R.host) { const s = btn('go big', busy.length ? 'Start without waiting' : H.startWord, start); s.id = 'roomStart'; s.disabled = L.length < 2; K.push(row(s, btn('go alt', 'Close room', quit))); if (R.peer.disconnected) K.push(warn('Reconnecting… New friends can join again in a moment.')); else if (L.length < 2) K.push(el('p', 'tip', 'Waiting for a friend to join. You can start as soon as one is here.')); }
+    if (R.host) { const s = btn('go big', busy.length ? 'Start without waiting' : H.startWord, start); s.id = 'roomStart'; s.disabled = L.length < 2; K.push(row(s, btn('go alt', 'Close room', quit))); if (R.peer.disconnected) K.push(warn('Reconnecting… New friends can join again in a moment.')); else if (!R.locked && L.length < 2) K.push(el('p', 'tip', 'Waiting for a friend to join. You can start as soon as one is here.'));
+      const lock = btn('chipBtn' + (R.locked ? ' on' : ''), R.locked ? 'Unlock room' : 'Lock room', () => { R.locked = !R.locked; render(); }); lock.id = 'roomLock'; K.push(row(lock)); if (R.locked) K.push(el('p', 'tip', 'Room locked. Nobody new can join, even with the code.')); }
     else K.push(el('p', 'tip', R.playing && busy.length ? 'A game is still going. You’re in the next one.' : `Waiting for ${hostP ? shown(hostP) : 'the host'} to start.`), row(btn('go alt', 'Leave room', quit)));
     const chips = el('div', 'chips'); for (const q of H.courses()) { if (!R.host && q.id !== R.course) continue; const b = btn('chipBtn' + (q.id === R.course ? ' on' : ''), q.name, () => { if (!R.host) return; R.course = q.id; toAll(roomMsg()); render(); }); if (!R.host) b.disabled = true; else b.setAttribute('aria-pressed', q.id === R.course); chips.append(b); } K.push(el('h3', '', H.courseWord), chips);
   }
@@ -200,7 +208,7 @@ function options(p) { // for a name nobody wants to see
   const d = row(); d.classList.add('opts'); const hideName = () => { p.alias = p.alias || PLAYER.madeUp(); };
   if (!p.alias) d.append(btn('chipBtn', 'Hide name', () => { hideName(); picked = null; render(); }));
   d.append(btn('chipBtn', 'Report name', () => { const text = `Player name: ${p.name}\nRoom: ${R.code}\n\nWhat happened? `; hideName(); picked = null; render(); location.href = `mailto:support@singulator.co?subject=${encodeURIComponent('Report a player name')}&body=${encodeURIComponent(text)}`; }));
-  if (R.host) d.append(btn('chipBtn', 'Remove from room', () => { picked = null; if (p.key) R.out.add(p.key); const c = p.conn; put(c, { t: 'no', why: 'removed' }); p.conn = null; setTimeout(() => { try { c.close(); } catch (e) {} }, 500); remove(p.id); }));
+  if (R.host) d.append(btn('chipBtn', 'Remove from room', () => { picked = null; if (p.key) { R.out.add(p.key); R.known.delete(p.key); } R.locked = true; const c = p.conn; put(c, { t: 'no', why: 'removed' }); p.conn = null; setTimeout(() => { try { c.close(); } catch (e) {} }, 500); remove(p.id); }));
   return d;
 }
 function close() { $('room').hidden = true; H.back(); }
