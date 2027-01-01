@@ -17,11 +17,11 @@
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="stylesheet" href="/shared/fonts.css?v=28">
-<link rel="stylesheet" href="/shared/ui.css?v=28">
+<link rel="stylesheet" href="/shared/fonts.css?v=29">
+<link rel="stylesheet" href="/shared/ui.css?v=29">
 <style>
-#sing{left:50%;bottom:calc(74px + var(--sb));translate:-50% 0;display:flex;gap:10px;font-weight:700;font-size:22px;white-space:nowrap}
-#sing .lbl{color:var(--gold)}#singYou.ok{color:var(--good)}
+#sing{left:50%;bottom:calc(48px + var(--sb));translate:-50% 0;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:calc(100vw - 32px);text-align:center;font-weight:700;font-size:26px;line-height:1.25}
+#sing .lbl{color:var(--gold);font-size:19px}#sing .lbl.go{color:var(--good)}#singLine{opacity:.95}#singLine i{font-style:normal}#singLine .ok{color:var(--good)}#singLine .no{color:var(--bad)}#singLine .on{color:var(--gold)}
 #target{left:0;top:0;width:0;height:0;text-shadow:none}
 #target>div{position:absolute;left:0;top:0}
 #tArrow{width:44px;height:44px;margin:-22px;background:var(--accent);clip-path:polygon(50% 8%,92% 88%,50% 68%,8% 88%)}
@@ -29,7 +29,7 @@
 #tHint{translate:-50% 38px;font-weight:700;font-size:17px;padding:4px 14px;border-radius:99px;background:var(--panel);white-space:nowrap}
 .run.daily{background:#7b4a12}.run.tut{background:#1d5673}
 @media (hover:hover){.run.daily:hover{background:#94591a}.run.tut:hover{background:#25698b}}
-@media (max-height:520px){#sing{bottom:auto;top:calc(var(--st) + 52px);font-size:17px}}
+@media (max-height:520px){#sing{bottom:calc(14px + var(--sb));font-size:22px}#sing .lbl{font-size:16px}}
 </style>
 <style>@view-transition{navigation:auto}</style>
 </head>
@@ -63,7 +63,7 @@
   <div class="chip" id="roll">wobble roll</div>
   <div class="chip" id="fire">pew fire</div>
 </div>
-<div id="sing" class="hud" hidden><span class="lbl">♪ Match the tone:</span><span id="singYou">–</span></div>
+<div id="sing" class="hud" hidden><span class="lbl" id="singLbl"></span><span id="singLine"></span></div>
 <div id="target" class="hud" hidden><div id="tArrow"></div><div id="tBox"></div><div id="tHint"></div></div>
 <div id="coach" class="hud" hidden><span id="coachStep"></span><b id="coachTxt"></b></div>
 <div id="crewHud" class="hud" hidden></div>
@@ -105,7 +105,7 @@
       <div class="mode">
         <span class="tag hard">Harder</span>
         <h2>Pitch steering</h2>
-        <p>Sing above your comfortable note to turn right and below it to turn left.<span data-song> Melody courses are harder in this mode.</span></p>
+        <p>Sing above your comfortable note to turn right and below it to turn left.</p>
         <div class="btns"><button class="go alt" id="btnPitch">Fly with pitch</button></div>
       </div>
     </details>
@@ -164,7 +164,7 @@
     <p class="tip" id="iosTip" hidden style="padding:0 var(--sr) 0 var(--sl)">To install on iPhone: in Safari, tap the Share button, then “Add to Home Screen”.</p>
     <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="fly">Fly</button><button class="tab" data-tab="songs" data-song>Songs</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="badges">Badges <span id="badgeCount"></span></button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
     <section class="pane" id="pane-fly"><div class="rail"><div class="in" id="dailyList"></div><div class="in" id="freeList"></div><button class="run" id="mFriends"><i id="friendsPic"></i><b>Fly with friends</b><span class="diff">Each on their own phone</span><div class="meta"><span>2 to 6 players</span></div></button><button class="run" id="mParty"><i id="partyPic"></i><b>Party mode</b><span class="diff">Pass the phone, top score wins</span><div class="meta"><span>2 or more players</span></div></button></div></section>
-    <section class="pane" id="pane-songs" data-song hidden><p class="tip">Each ring is a note. Hum it as you fly through for a bonus, in any octave. Beat your best and its ghost flies with you.</p><div class="rail" id="songList"></div></section>
+    <section class="pane" id="pane-songs" data-song hidden><p class="tip">Listen to a line, then sing it back. Your note sets the height, and the plane steers itself. Any octave works.</p><div class="rail" id="songList"></div></section>
     <section class="pane" id="pane-paint" hidden><p class="tip">Earn stars in any flight to unlock new paint.</p><div class="paints" id="paintList"></div></section>
     <section class="pane" id="pane-badges" hidden><div class="rail" id="badgeList"></div></section>
     <section class="pane" id="pane-voice" hidden><h2 id="menuSteer" style="margin-left:var(--sl)"></h2><p class="tip" id="voiceTip"></p><div class="btns"><button class="go small" id="mVoice" hidden>Fly with your voice</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button><button class="go alt small" id="mSwitch"></button><button class="go alt small" id="mSet">Settings</button></div></section>
@@ -204,7 +204,6 @@
       <div class="set"><label for="setInv">Swap left and right</label><input id="setInv" type="checkbox"><output></output></div>
       <div class="set"><label for="setSound">Sound<span id="keyM"> (M)</span></label><input id="setSound" type="checkbox" checked><output></output></div>
       <div class="set"><label for="setClips">Replay clips (your voice + game, kept on this device)</label><input id="setClips" type="checkbox"><output></output></div>
-      <div class="set"><label for="setGuide">Guide tones (courses)</label><input id="setGuide" type="checkbox"><output></output></div>
       <div class="set"><label for="setLearn">Keep learning my voice</label><input id="setLearn" type="checkbox" checked><output></output></div>
       <div class="set"><label for="setTricks">Voice tricks</label><input id="setTricks" type="checkbox" checked><output></output></div>
     </div>
@@ -223,12 +222,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=28"></script>
-<script src="/vendor/three.min.js?v=28"></script>
-<script src="/shared/gfx.js?v=28"></script>
-<script src="/shared/ui.js?v=28"></script>
-<script src="/shared/player.js?v=28"></script>
-<script src="/shared/net.js?v=28"></script>
+<script src="/shared/safe.js?v=29"></script>
+<script src="/vendor/three.min.js?v=29"></script>
+<script src="/shared/gfx.js?v=29"></script>
+<script src="/shared/ui.js?v=29"></script>
+<script src="/shared/player.js?v=29"></script>
+<script src="/shared/net.js?v=29"></script>
 <script>
 (() => {
 'use strict';
@@ -274,22 +273,22 @@ const saveProfile = () => PLAYER.saveVoice('flight', Object.fromEntries(PROFILE_
 let phase = 'intro'; // intro | calib | menu | fly | pause | results
 
 /* ---------------- songs (public domain) ---------------- */
-// OFF for players since site version 25: the songs need real testing first. Everything that belongs to them (the tab, the notes on
-// rings, "Match the tone", the in-tune bonus, guide tones, the badge) hangs on this one switch. To try them: /flight/?songs=1
+// OFF for players since site version 25: the songs need real testing first. Everything that belongs to them (the tab,
+// the party courses, the badge) hangs on this one switch. To try them: /flight/?songs=1
 // To bring them back: set SONGS_LIVE to true, and mention them again in the chooser's text.
 const SONGS_LIVE = false, SONGS_ON = SONGS_LIVE || new URLSearchParams(location.search).get('songs') === '1';
-// [semitones above tonic, beats]
+// notes: [semitones above tonic, beats]; lines: how many notes you hear, then sing back, at a time; words: one syllable a note (~ carries on)
 const ALL_SONGS = [
-  { id: 'auld', name: 'Auld Lang Syne', tag: '🎆 New Year', diff: 2, weave: 0.26, sky: 'night', festive: true, notes: [[-5,1],[0,1.5],[0,0.5],[0,1],[4,1],[2,1.5],[0,0.5],[2,1],[4,1],[0,1.5],[0,0.5],[4,1],[7,1],[9,3],[9,1],[7,1.5],[4,0.5],[4,1],[0,1],[2,1.5],[0,0.5],[2,1],[4,1],[0,1.5],[-3,0.5],[-3,1],[-5,1],[0,3]] },
-  { id: 'mary', name: 'Mary Had a Little Lamb', diff: 1, weave: 0.16, sky: 'day', notes: [[4,1],[2,1],[0,1],[2,1],[4,1],[4,1],[4,2],[2,1],[2,1],[2,2],[4,1],[7,1],[7,2]] },
-  { id: 'twinkle', name: 'Twinkle Twinkle', diff: 1, weave: 0.2, sky: 'night', notes: [[0,1],[0,1],[7,1],[7,1],[9,1],[9,1],[7,2],[5,1],[5,1],[4,1],[4,1],[2,1],[2,1],[0,2]] },
-  { id: 'row', name: 'Row, Row, Row Your Boat', diff: 1, weave: 0.22, sky: 'dawn', notes: [[0,1.5],[0,1.5],[0,1],[2,0.5],[4,1.5],[4,1],[2,0.5],[4,1],[5,0.5],[7,3],[12,0.5],[12,0.5],[12,0.5],[7,0.5],[7,0.5],[7,0.5],[4,0.5],[4,0.5],[4,0.5],[0,0.5],[0,0.5],[0,0.5],[7,1],[5,0.5],[4,1],[2,0.5],[0,3]] },
-  { id: 'jingle', name: 'Jingle Bells', tag: '❄ Winter', diff: 2, weave: 0.28, sky: 'day', snow: true, notes: [[4,1],[4,1],[4,2],[4,1],[4,1],[4,2],[4,1],[7,1],[0,1.5],[2,0.5],[4,4],[5,1],[5,1],[5,1.5],[5,0.5],[5,1],[4,1],[4,1],[4,0.5],[4,0.5],[4,1],[2,1],[2,1],[4,1],[2,2],[7,2]] },
-  { id: 'birthday', name: 'Happy Birthday', diff: 2, weave: 0.3, sky: 'day', notes: [[-5,0.75],[-5,0.25],[-3,1],[-5,1],[0,1],[-1,2],[-5,0.75],[-5,0.25],[-3,1],[-5,1],[2,1],[0,2],[-5,0.75],[-5,0.25],[7,1],[4,1],[0,1],[-1,1],[-3,2],[5,0.75],[5,0.25],[4,1],[0,1],[2,1],[0,2]] },
-  { id: 'jacques', name: 'Frère Jacques', diff: 2, weave: 0.3, notes: [[0,1],[2,1],[4,1],[0,1],[0,1],[2,1],[4,1],[0,2],[4,1],[5,1],[7,2],[4,1],[5,1],[7,2]] },
-  { id: 'ode', name: 'Ode to Joy', diff: 2, weave: 0.34, notes: [[4,1],[4,1],[5,1],[7,1],[7,1],[5,1],[4,1],[2,1],[0,1],[0,1],[2,1],[4,1],[4,1.5],[2,0.5],[2,2]] },
-  { id: 'grace', name: 'Amazing Grace', diff: 3, weave: 0.4, sky: 'dawn', notes: [[-5,1],[0,2],[4,0.5],[0,0.5],[4,2],[2,1],[0,2],[-3,1],[-5,2],[-5,1],[0,2],[4,0.5],[0,0.5],[4,2],[2,1],[7,3]] },
-  { id: 'saints', name: 'When the Saints', diff: 3, weave: 0.44, sky: 'day', notes: [[0,1],[4,1],[5,1],[7,3],[0,1],[4,1],[5,1],[7,3],[0,1],[4,1],[5,1],[7,1],[4,1],[0,1],[4,1],[2,3]] }
+  { id: 'auld', name: 'Auld Lang Syne', tag: '🎆 New Year', diff: 2, weave: 0.26, sky: 'night', festive: true, lines: [8, 6, 8, 6], words: 'Should auld ac-quaint-ance be for-got, and nev-er brought to mind? Should auld ac-quaint-ance be for-got, and days of auld lang syne', notes: [[-5,1],[0,1.5],[0,0.5],[0,1],[4,1],[2,1.5],[0,0.5],[2,1],[4,1],[0,1.5],[0,0.5],[4,1],[7,1],[9,3],[9,1],[7,1.5],[4,0.5],[4,1],[0,1],[2,1.5],[0,0.5],[2,1],[4,1],[0,1.5],[-3,0.5],[-3,1],[-5,1],[0,3]] },
+  { id: 'mary', name: 'Mary Had a Little Lamb', diff: 1, weave: 0.16, sky: 'day', lines: [7, 6], words: 'Ma-ry had a lit-tle lamb, lit-tle lamb, lit-tle lamb', notes: [[4,1],[2,1],[0,1],[2,1],[4,1],[4,1],[4,2],[2,1],[2,1],[2,2],[4,1],[7,1],[7,2]] },
+  { id: 'twinkle', name: 'Twinkle Twinkle', diff: 1, weave: 0.2, sky: 'night', lines: [7, 7], words: 'Twin-kle, twin-kle, lit-tle star, how I won-der what you are', notes: [[0,1],[0,1],[7,1],[7,1],[9,1],[9,1],[7,2],[5,1],[5,1],[4,1],[4,1],[2,1],[2,1],[0,2]] },
+  { id: 'row', name: 'Row, Row, Row Your Boat', diff: 1, weave: 0.22, sky: 'dawn', lines: [5, 5, 12, 5], words: 'Row, row, row your boat gent-ly down the stream mer-ri-ly, mer-ri-ly, mer-ri-ly, mer-ri-ly, life is but a dream', notes: [[0,1.5],[0,1.5],[0,1],[2,0.5],[4,1.5],[4,1],[2,0.5],[4,1],[5,0.5],[7,3],[12,0.5],[12,0.5],[12,0.5],[7,0.5],[7,0.5],[7,0.5],[4,0.5],[4,0.5],[4,0.5],[0,0.5],[0,0.5],[0,0.5],[7,1],[5,0.5],[4,1],[2,0.5],[0,3]] },
+  { id: 'jingle', name: 'Jingle Bells', tag: '❄ Winter', diff: 2, weave: 0.28, sky: 'day', snow: true, lines: [6, 5, 9, 6], words: 'Jin-gle bells, jin-gle bells, jin-gle all the way! Oh, what fun it is to ride in a one horse o-pen sleigh, hey!', notes: [[4,1],[4,1],[4,2],[4,1],[4,1],[4,2],[4,1],[7,1],[0,1.5],[2,0.5],[4,4],[5,1],[5,1],[5,1.5],[5,0.5],[5,1],[4,1],[4,1],[4,0.5],[4,0.5],[4,1],[2,1],[2,1],[4,1],[2,2],[7,2]] },
+  { id: 'birthday', name: 'Happy Birthday', diff: 2, weave: 0.3, sky: 'day', lines: [6, 6, 7, 6], words: 'Hap-py birth-day to you, hap-py birth-day to you, hap-py birth-day, dear sing-er, hap-py birth-day to you', notes: [[-5,0.5],[-5,0.5],[-3,1],[-5,1],[0,1],[-1,2],[-5,0.5],[-5,0.5],[-3,1],[-5,1],[2,1],[0,2],[-5,0.5],[-5,0.5],[7,1],[4,1],[0,1],[-1,1],[-3,2],[5,0.5],[5,0.5],[4,1],[0,1],[2,1],[0,2]] },
+  { id: 'jacques', name: 'Frère Jacques', diff: 2, weave: 0.3, lines: [8, 6], words: 'Frè-re Jac-ques, Frè-re Jac-ques, dor-mez vous? Dor-mez vous?', notes: [[0,1],[2,1],[4,1],[0,1],[0,1],[2,1],[4,1],[0,2],[4,1],[5,1],[7,2],[4,1],[5,1],[7,2]] },
+  { id: 'ode', name: 'Ode to Joy', diff: 2, weave: 0.34, lines: [8, 7], words: 'la la la la la la la la la la la la la la la', notes: [[4,1],[4,1],[5,1],[7,1],[7,1],[5,1],[4,1],[2,1],[0,1],[0,1],[2,1],[4,1],[4,1.5],[2,0.5],[2,2]] },
+  { id: 'grace', name: 'Amazing Grace', diff: 3, weave: 0.4, sky: 'dawn', lines: [9, 7], words: 'A-maz-ing-~ grace, how sweet the sound, that saved a-~ wretch like me', notes: [[-5,1],[0,2],[4,0.5],[0,0.5],[4,2],[2,1],[0,2],[-3,1],[-5,2],[-5,1],[0,2],[4,0.5],[0,0.5],[4,2],[2,1],[7,3]] },
+  { id: 'saints', name: 'When the Saints', diff: 3, weave: 0.44, sky: 'day', lines: [8, 8], words: 'Oh, when the saints go march-ing in, oh, when the saints go march-ing in', notes: [[0,1],[4,1],[5,1],[7,3],[0,1],[4,1],[5,1],[7,3],[0,1],[4,1],[5,1],[7,1],[4,1],[0,1],[4,1],[2,3]] }
 ];
 const SONGS = SONGS_ON ? ALL_SONGS : [];
 if (!SONGS_ON) document.querySelectorAll('[data-song]').forEach(e => e.remove());
@@ -424,7 +423,7 @@ function analyze(now) {
       const w = vowelWeights(A.envS);
       if (w) {
         A.w = w; A.cls = VOWELS.reduce((a, b) => w[a] > w[b] ? a : b);
-        if (S.learn && phase === 'fly' && w[A.cls] > 0.92) { const T = nearestTake(A.envS, A.cls).take.m; for (let i = 0; i < T.length; i++) T[i] += (A.envS[i] - T[i]) * 0.0008; }
+        if (S.learn && phase === 'fly' && run.type !== 'song' && w[A.cls] > 0.92) { const T = nearestTake(A.envS, A.cls).take.m; for (let i = 0; i < T.length; i++) T[i] += (A.envS[i] - T[i]) * 0.0008; }
         A.vturnS += ((w.eee - w.ooo) - A.vturnS) * 0.3;
       } else A.outAt = now; // hold the current turn
     }
@@ -465,7 +464,7 @@ function analyze(now) {
 }
 
 /* ---------------- sound ---------------- */
-const SFX = { ctx: null, on: store.get('sound', true), guide: store.get('guide2', false), engine: false, gateUntil: 0 };
+const SFX = { ctx: null, on: store.get('sound', true), engine: false, gateUntil: 0 };
 function sfxInit() {
   if (SFX.ctx) return;
   try {
@@ -505,12 +504,11 @@ const sfx0 = {
   roll: () => { tone({ f: 300, f2: 900, t: 0.45, g: 0.07, type: 'triangle' }); tone({ f: 900, f2: 350, t: 0.45, g: 0.06, type: 'triangle', delay: 0.42 }); },
   splash: () => noise({ t: 1.1, g: 0.6, type: 'lowpass', f: 2600, f2: 180 }),
   finish: () => [0, 4, 7, 12].forEach((s, i) => tone({ f: 523 * 2 ** (s / 12), t: 0.6, g: 0.12, delay: i * 0.12, type: 'triangle' })),
-  guide: f => { if (SFX.guide) tone({ f, t: 0.8, g: 0.06 }); },
   beep: () => tone({ f: 660, t: 0.12, g: 0.08, type: 'square' })
 };
-// Sound design: silence except your shots and crashes (guide tones only if switched on)
+// Sound design: silence except your shots and crashes, and the tune of a song while it is not your turn
 const sfx = { ring: SILENT, tune: SILENT, miss: SILENT, pop: SILENT, roll: SILENT, finish: SILENT, beep: SILENT,
-  pew: sfx0.pew, splash: sfx0.splash, guide: sfx0.guide };
+  pew: sfx0.pew, splash: sfx0.splash };
 function sfxUpdate() {
   return; // no engine sound by design
   const t = SFX.ctx.currentTime;
@@ -597,7 +595,8 @@ function clipFrame(now) {
 function shareText() {
   if (!run) return 'Fly a plane with your voice in Flight Singulator.';
   if (run.daily) { const st = run.lastStars || 0; return `Flight Singulator ${run.song.name} ${'★'.repeat(st)}${'☆'.repeat(3 - st)}${run.streak > 1 ? ` 🔥${run.streak}` : ''}\n${G.marks.join('')}\n${G.score} points, flown with just my voice.`; }
-  const course = run.type === 'course', stars = course ? (run.lastStars != null ? '★'.repeat(run.lastStars) + '☆'.repeat(3 - run.lastStars) + ' ' : '') : '';
+  const song = run.type === 'song', course = song || run.type === 'course', stars = course ? (run.lastStars != null ? '★'.repeat(run.lastStars) + '☆'.repeat(3 - run.lastStars) + ' ' : '') : '';
+  if (song) return `I sang “${run.song.name}” to fly a plane in Flight Singulator: ${stars}${G.hit} of ${run.song.notes.length} notes in tune. Can you beat it?`;
   return course ? `I flew “${run.song.name}” with just my voice in Flight Singulator: ${stars}${G.score} points. Can you beat it?`
                 : `I scored ${G.score} in Flight Singulator, flying a plane with just my voice. Can you beat it?`;
 }
@@ -1062,7 +1061,7 @@ function ghostSave() {
 const RING_R = 14;
 const geoCache = {};
 const ringGeoFor = r => geoCache[r] || (geoCache[r] = new THREE.TorusGeometry(r, 0.62, 14, 72));
-let rings = [], fading = [], lastTarget = null, lastGuide = 0;
+let rings = [], fading = [];
 const G = {};
 let run = null; // { type:'free'|'course', song, timeLeft, tonic, ended }
 
@@ -1081,7 +1080,7 @@ function makeRing(pos, yaw, opts = {}) {
   mesh.position.copy(pos); mesh.rotation.y = yaw; scene.add(mesh);
   const disc = new THREE.Mesh(discGeo, new THREE.ShaderMaterial({ uniforms: { uTime: X.U.uTime, a: { value: 1 }, c: { value: new THREE.Color() } }, vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: DISC_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); disc.scale.setScalar(r); disc.renderOrder = 6;
   const seg = new THREE.Mesh(segGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, fog: false })); seg.scale.setScalar(r); mesh.add(disc, seg);
-  const ring = { mesh, disc, seg, pos: pos.clone(), yaw, fwd: fwdOf(yaw), prevAlong: -Infinity, r, note: opts.note, finish: !!opts.finish, gold: !!opts.gold, label: null };
+  const ring = { mesh, disc, seg, pos: pos.clone(), yaw, fwd: fwdOf(yaw), prevAlong: -Infinity, r, finish: !!opts.finish, gold: !!opts.gold, label: null };
   if (opts.label) { ring.label = labelSprite(opts.label, opts.labelColor || '#ffd84d'); ring.label.position.copy(pos).add(new THREE.Vector3(0, r + 5, 0)); scene.add(ring.label); }
   return ring;
 }
@@ -1094,7 +1093,7 @@ function clearWorld() {
   fading.forEach(f => removeRing(f.ring)); fading = [];
   balloons.forEach(b => scene.remove(b.g)); balloons = [];
   shots.forEach(s => scene.remove(s.m)); shots = [];
-  lastTarget = null;
+  songBars.forEach(b => { scene.remove(b); b.material.dispose(); }); songBars = [];
 }
 function spawnFree() {
   const rand = run.rand || Math.random; // friends all get the same rings
@@ -1115,17 +1114,14 @@ function buildFree() {
   rings.push(makeRing(start, P.yaw));
   while (rings.length < 6) spawnFree(); clearRings(rings, true);
 }
-const noteFreq = semis => S.center * Math.pow(2, semis / 12);
 function buildCourse(song) {
   clearWorld();
-  const ns = song.notes.map(n => n[0]), lo = Math.min(...ns), hi = Math.max(...ns);
-  run.tonic = -Math.round((lo + hi) / 2); // centre the melody on your comfortable note
+  const lo = Math.min(...song.notes.map(n => n[0]));
   let yaw = P.yaw, pos = P.pos.clone(), dist = 140, prev = null;
   song.notes.forEach(([n, beats], i) => {
     yaw += song.weave * Math.sin(i * 0.9 + 0.6);
     pos = pos.clone().addScaledVector(fwdOf(yaw), dist); pos.y = 35 + (n - lo) * 7;
-    const semis = n + run.tonic;
-    const ring = makeRing(pos, yaw, SONGS_ON ? { note: { semis, i }, label: '♪' } : {});
+    const ring = makeRing(pos, yaw);
     if (prev && i % 4 === 2) { const mid = prev.pos.clone().lerp(pos, 0.5).addScaledVector(rightOf(yaw), (i % 8 === 2 ? 1 : -1) * 6); mid.y += 2; makeBalloon(mid); }
     rings.push(ring); prev = ring; dist = 100 + beats * 70;
   });
@@ -1141,23 +1137,115 @@ function fireworks(at) {
   }, i * 260);
   setTimeout(() => toast('Happy New Year!', 'var(--gold)'), 300);
 }
+
+/* ---------------- songs: hear a line, sing it back ----------------
+   The note you sing is the plane's height and the plane steers itself, so the words and vowels are free and nothing fights the tune.
+   The game only plays the tune while it isn't listening, so the microphone can never hear the speaker and score it.
+   Everything runs on one clock (sg.t) that stops with the game. What you sing reaches the game sg.lag seconds late, so the world and
+   the scoring run that much behind the sound (sg.t - sg.lag). */
+const BEAT = 0.62, STEP_M = 3, SONG_R = 6.5, TUNE_OK = 1.25; // seconds a beat, metres a semitone, ring size, semitones off that still count
+let songBars = [];
+const barGeo = (() => { const g = new THREE.CylinderGeometry(0.45, 0.45, 1, 8); g.rotateX(Math.PI / 2); return g; })();
+function buildSong(song) {
+  clearWorld();
+  const ns = song.notes.map(n => n[0]), lo = Math.min(...ns), hi = Math.max(...ns), sy = song.words.split(' ').flatMap(w => w.split('-').map((x, i) => [x, i > 0]));
+  const sg = run.sg = { t: 0, lag: 0.12, lagTo: 0.12, key: Math.round(Math.max((lo - hi) / 2, -5)) - lo, notes: [], lines: [], cues: [], cue: 0, i: 0, err: null, heardAt: -9, log: [], line: 0 };
+  const c = SFX.ctx; if (c) sg.lag = sg.lagTo = clamp(0.08 + (c.outputLatency || 0.03) + (c.baseLatency || 0.01), 0.1, 0.35);
+  let t = 1.8, k = 0;
+  for (const len of song.lines) { // listen, two beats to breathe in, sing, one and a half to let go
+    const L = { from: k, to: k + len, hear: t }, beats = song.notes.slice(k, k + len).reduce((a, n) => a + n[1], 0);
+    let b = 0; for (let i = k; i < k + len; i++) { sg.cues.push({ t: t + b * BEAT, i, dur: song.notes[i][1] * BEAT }); b += song.notes[i][1]; }
+    L.sing = t + (beats + 2) * BEAT; L.end = L.sing + beats * BEAT;
+    for (let q = 0; q < beats + 2; q++) sg.cues.push({ t: t + (beats + q) * BEAT, tick: q < 2 ? 0.3 : 0.12 });
+    b = 0; for (let i = k; i < k + len; i++) { const on = L.sing + b * BEAT, dur = song.notes[i][1] * BEAT; sg.notes.push({ n: song.notes[i][0], on, dur, at: on + dur * 0.8, y: 45 + (song.notes[i][0] - lo) * STEP_M, word: sy[i][0], glued: sy[i][1], s: [], res: null }); b += song.notes[i][1]; }
+    sg.lines.push(L); t = L.end + 1.5 * BEAT; k += len;
+  }
+  sg.cues.sort((a, b) => a.t - b.t); sg.end = t;
+  // the flight path, one point every 0.05 s: slow while you listen, fast when it's your turn
+  sg.path = []; let v = 16; const p = P.pos.clone(), yaw0 = P.yaw; let d = 0;
+  for (let x = 0; x < t + 8; x += 0.05) {
+    const on = sg.lines.some(l => x > l.sing - 0.7 && x < l.end); v += ((on ? 42 : 16) - v) * 0.09;
+    const yaw = yaw0 + song.weave * 0.8 * Math.sin(d / 130); sg.path.push({ x: p.x, z: p.z, yaw, v }); p.addScaledVector(fwdOf(yaw), v * 0.05); d += v * 0.05;
+  }
+  const at = (tm, y) => { const q = pathAt(sg, tm); return new THREE.Vector3(q.x, y, q.z); };
+  for (const n of sg.notes) {
+    n.ring = makeRing(at(n.at, n.y), pathAt(sg, n.at).yaw, { r: SONG_R }); rings.push(n.ring);
+    const a = at(n.on, n.y), b = at(n.on + n.dur * 0.92, n.y); // a bar as long as the note
+    n.bar = new THREE.Mesh(barGeo, new THREE.MeshBasicMaterial({ color: 0x4fc4ff, transparent: true, opacity: 0.55, fog: false })); n.bar.position.copy(a).lerp(b, 0.5); n.bar.scale.z = a.distanceTo(b); n.bar.lookAt(b); scene.add(n.bar); songBars.push(n.bar);
+  }
+  for (let i = 0; i < sg.path.length; i += 20) clearPath(sg.path[i].x, sg.notes[0].y, sg.path[i].z, true); clearRings(rings, true);
+  P.pos.y = run.camY = sg.notes[0].y; P.speed = 16;
+  if (!SFX.on) setTimeout(() => phase === 'fly' && toast2('Sound is off, so you can’t hear the tune. Turn it on in the pause menu.', 'var(--gold)'), 900);
+}
+function pathAt(sg, t) { const f = clamp(t / 0.05, 0, sg.path.length - 2), i = Math.floor(f), a = sg.path[i], b = sg.path[i + 1], k = f - i; return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, yaw: a.yaw + (b.yaw - a.yaw) * k, v: a.v }; }
+function tuneTone(f, dur) { // loud enough for a phone speaker, which plays nothing much under 200 Hz
+  if (!SFX.ctx || !SFX.on) return; while (f < 220) f *= 2;
+  const c = SFX.ctx, t = c.currentTime, g = c.createGain(), end = t + dur * 0.92; g.connect(SFX.master);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.02); g.gain.exponentialRampToValueAtTime(0.16, end - 0.04); g.gain.exponentialRampToValueAtTime(0.0001, end);
+  for (const [m, a, ty] of [[1, 1, 'triangle'], [2, 0.3, 'sine']]) { const o = c.createOscillator(), q = c.createGain(); o.type = ty; o.frequency.value = f * m; q.gain.value = a; o.connect(q); q.connect(g); o.start(t); o.stop(end + 0.02); }
+}
+const inTune = (s, n, key) => octFold(s - n.n - key); // semitones off, in whichever octave is nearest
+function songTick(dt, now) {
+  const sg = run.sg; sg.t += dt; sg.lag += clamp(sg.lagTo - sg.lag, -0.1 * dt, 0.1 * dt); const w = sg.t - sg.lag;
+  while (sg.cue < sg.cues.length && sg.cues[sg.cue].t <= sg.t) { const q = sg.cues[sg.cue++]; if (q.tick) noise({ t: 0.05, g: q.tick, type: 'highpass', f: 6500 }); else { tuneTone(S.center * 2 ** ((sg.notes[q.i].n + sg.key) / 12), q.dur); sg.notes[q.i].lit = sg.t + q.dur; } }
+  // what you are singing, against the note you are on
+  const L = sg.lines[sg.line], mine = L && w >= L.sing - 0.05 && w < L.end, voiced = A.voiced && now - A.lastVoiced < 40, s = voiced ? 12 * Math.log2(A.freq / S.center) : null;
+  if (voiced && L && sg.t > L.sing && sg.t < L.end + 0.5) sg.log.push([sg.t, s]);
+  let cur = sg.notes[sg.i];
+  if (cur && mine && w >= cur.on + Math.min(0.06, cur.dur * 0.15)) { cur.s.push([dt, voiced ? inTune(s, cur, sg.key) : null]); if (voiced) { const e = cur.s.filter(x => x[1] !== null).map(x => x[1]); sg.err = median(e.slice(-24)); sg.heardAt = sg.t; } }
+  if (cur && w >= cur.at) { songJudge(cur); sg.i++; cur = sg.notes[sg.i]; }
+  if (L && sg.t > L.end + 0.5) { songLearn(sg, L); sg.line++; }
+  // fly: the note's height, plus how far off you are
+  const q = pathAt(sg, w), near = cur || sg.notes[sg.notes.length - 1], heard = sg.t - sg.heardAt < 0.25, e = sg.err || 0;
+  const off = !mine ? 0 : !heard ? -SONG_R - 4 : Math.abs(e) <= TUNE_OK ? e * 2.5 : Math.sign(e) * (SONG_R + 3 + (Math.abs(e) - TUNE_OK) * 1.5);
+  const y0 = P.pos.y; P.pos.y = Math.max(8, y0 + (near.y + off - y0) * (1 - Math.exp(-dt / (mine ? heard ? 0.07 : 0.3 : 0.5))));
+  run.camY += (near.y - run.camY) * (1 - Math.exp(-dt / 0.45));
+  const turn = clamp((P.yaw - q.yaw) / Math.max(dt, 0.001) * 0.9, -0.6, 0.6); P.turn += (turn - P.turn) * Math.min(1, dt * 4);
+  P.pos.x = q.x; P.pos.z = q.z; P.yaw = q.yaw; P.speed = q.v; P.vy += (clamp((P.pos.y - y0) / Math.max(dt, 0.001), -25, 25) - P.vy) * Math.min(1, dt * 8);
+  C.brake = false; EV.roll = EV.fire = false;
+  plane.position.copy(P.pos); plane.rotation.set(Math.atan2(P.vy, 42) * 0.8, P.yaw, -P.turn * 0.8); plane.getObjectByName('prop').rotation.z += dt * (20 + P.speed);
+  shadow.position.set(P.pos.x, 0.45, P.pos.z); shadow.rotation.z = P.yaw; shadow.material.opacity = clamp(0.6 - P.pos.y / 260, 0, 0.6); shadow.scale.setScalar(1 + P.pos.y / 80);
+  for (let i = sg.i; i < sg.notes.length; i++) { const n = sg.notes[i], lit = n.lit > sg.t, next = i === sg.i && mine; ringLook(n.ring, lit ? 0xffc21a : next ? 0xff9a2e : 0x4fc4ff, lit ? 4 : next ? 3.2 : 1.1, lit || next ? 1 : 0.5, dt * 0.4); n.bar.material.color.setHex(lit ? 0xffc21a : next ? 0xff9a2e : 0x4fc4ff); n.ring.mesh.visible = n.bar.visible = i < (L ? L.to : sg.notes.length); }
+  fadeRings(dt);
+  if (!cur && w > sg.end && !run.ended) { if (run.song.festive) fireworks(P.pos.clone().addScaledVector(fwdOf(P.yaw), 40)); endRun(); }
+}
+function songJudge(n) { // in tune for most of what you sang, and you sang for a good part of the note
+  const all = n.s.reduce((a, x) => a + x[0], 0), on = n.s.filter(x => x[1] !== null), sung = on.reduce((a, x) => a + x[0], 0), good = on.filter(x => Math.abs(x[1]) <= TUNE_OK).reduce((a, x) => a + x[0], 0);
+  const m = on.length ? median(on.map(x => x[1])) : null, hit = m !== null && sung >= all * 0.35 && good >= sung * 0.5 && Math.abs(m) <= TUNE_OK;
+  n.res = { hit, m, sung: all ? sung / all : 0 }; rings.splice(rings.indexOf(n.ring), 1); n.ring.look = hit ? 0x7ee08a : 0xff5a4a; n.ring.mesh.visible = true; ringLook(n.ring, n.ring.look, hit ? 4 : 1.6, 1, 0); fading.push({ ring: n.ring, t: 0, fast: 2.6 }); n.bar.visible = false; // gone before the camera gets there, so it can't cover the words
+  G.total++;
+  if (!hit) { G.streak = 0; toast(m === null || sung < all * 0.35 ? 'Sing it!' : m < 0 ? 'Higher ▲' : 'Lower ▼', 'var(--bad)'); return; }
+  G.hit++; G.tune++; G.streak++; G.best = Math.max(G.best, G.streak); const mult = 1 + Math.floor(G.streak / 4), spot = Math.abs(m) <= 0.5; if (spot) G.perfect++;
+  G.score += 100 * mult + (spot ? 50 : 0); toast(spot ? 'Spot on!' : 'In tune', spot ? 'var(--gold)' : 'var(--good)'); fovKick = 3; burst(n.ring.pos, spot ? 0xffd84d : 0xffb347, spot ? 50 : 30, 18);
+}
+function songLearn(sg, L) { // after each line: how late this phone hears you, and whether you sing it in another key
+  const ns = sg.notes.slice(L.from, L.to), log = sg.log; sg.log = []; if (log.length < 20) return;
+  const errs = (lag, key) => { const e = []; for (const [t, s] of log) { const n = ns.find(q => t - lag >= q.on && t - lag < q.on + q.dur); if (n) e.push(inTune(s, n, key)); } return e; };
+  const share = (e, m) => e.filter(x => Math.abs(octFold(x - m)) <= 1).length / Math.max(1, e.length);
+  let best = { v: share(errs(sg.lag, sg.key), 0) + 0.06, lag: sg.lag, k: 0 };
+  for (let k = -6; k < 6; k++) for (let lag = 0.06; lag <= 0.42; lag += 0.03) { const v = share(errs(lag, sg.key), k) - (k ? 0.12 : 0); if (v > best.v) best = { v, lag, k }; }
+  if (best.v < 0.6) return; // not clearly the tune, so nothing to learn from it
+  sg.lagTo = best.lag; if (best.k) { sg.key += best.k; toast2('Moved the tune to fit your voice', 'var(--cool)'); }
+}
+function songHud() {
+  const sg = run.sg, w = sg.t - sg.lag, L = sg.lines[Math.min(sg.line, sg.lines.length - 1)], lbl = $('singLbl'), sing = sg.t >= L.sing - 2 * BEAT;
+  const late = sg.line < sg.lines.length && w > L.end; UI.put(lbl, late || sg.line >= sg.lines.length ? '♪' : sg.t < L.hear ? 'Listen first' : !sing ? 'Listen' : sg.t < L.sing ? 'Get ready' : 'Your turn, sing!'); lbl.classList.toggle('go', sing);
+  const cls = sg.notes.slice(L.from, L.to).map((n, i) => n.res ? n.res.hit ? 'ok' : 'no' : n.lit > sg.t || (w >= n.on && i + L.from === sg.i) ? 'on' : ''), key = L.from + cls.join();
+  if (sg.shown === key) return; sg.shown = key; const el = $('singLine'); el.textContent = '';
+  sg.notes.slice(L.from, L.to).forEach((n, i) => { if (n.word === '~') return; if (i && !n.glued) el.append(' '); const x = document.createElement('i'); x.textContent = n.word; x.className = cls[i]; el.append(x); });
+}
 function respawnAt(ring) {
   P.yaw = ring.yaw; P.pos.copy(ring.pos).addScaledVector(ring.fwd, -140); P.vy = 0; P.turn = 0; clearTrail(); camCut();
   rings.forEach(r => r.prevAlong = -Infinity);
-}
-function sungSemis() {
-  if (!A.recent.length) return null;
-  return median(A.recent.map(r => r.s));
 }
 const octFold = d => { let x = ((d % 12) + 12) % 12; return x > 6 ? x - 12 : x; };
 function resolve(ring, hit) {
   rings.splice(rings.indexOf(ring), 1);
   ring.look = hit ? 0x7ee08a : 0xff5a4a; ringLook(ring, ring.look, hit ? 4 : 1.6, 1, 0);
   fading.push({ ring, t: 0 });
-  if (ring.finish) { burst(ring.pos, 0x7ee08a, 120, 30); sfx.finish(); if (run.song && run.song.festive) fireworks(ring.pos); endRun(); return; }
+  if (ring.finish) { burst(ring.pos, 0x7ee08a, 120, 30); sfx.finish(); endRun(); return; }
   if (run.type === 'tut') { if (hit) { burst(ring.pos, 0xffb347, 60, 18); sfx.ring(880); fovKick = 7; lessonDone(); } else lessonRetry('Missed, try again'); return; }
   G.total++;
-  const f = ring.note ? noteFreq(ring.note.semis) : 880;
   if (hit) {
     G.hit++; G.streak++; G.best = Math.max(G.best, G.streak);
     const mult = 1 + Math.floor(G.streak / 3); G.score += 100 * mult;
@@ -1165,15 +1253,8 @@ function resolve(ring, hit) {
     if (G.streak > 0 && G.streak % 5 === 0) setTimeout(() => phase === 'fly' && toast2(G.streak >= 15 ? `Unstoppable! ${G.streak} in a row` : G.streak >= 10 ? `On fire! ${G.streak} in a row` : `${G.streak} in a row!`, 'var(--gold)'), 250);
     if (run.type === 'course') G.marks.push('🟩');
     if (ring.gold && run.type === 'free') { run.timeLeft += 3; G.score += 150; setTimeout(() => toast2('Gold ring · +3 s', 'var(--gold)'), 120); burst(ring.pos, 0xffd84d, 70, 22); }
-    burst(ring.pos, 0xffb347, 40, 16); sfx.ring(ring.note ? f : 880 * (1 + (G.streak % 4) * 0.125));
+    burst(ring.pos, 0xffb347, 40, 16); sfx.ring(880 * (1 + (G.streak % 4) * 0.125));
   } else { G.streak = 0; toast('Missed', 'var(--bad)'); sfx.miss(); if (run.type === 'course') G.marks.push('⬛'); }
-  if (hit && ring.note && S.mode === 'mic') {
-    const s = sungSemis();
-    if (s !== null && Math.abs(octFold(s - ring.note.semis)) <= 1) {
-      G.tune++; G.score += 100; toast2('♪ In tune +100', 'var(--gold)'); sfx.tune(f); G.marks[G.marks.length - 1] = '🟨';
-      burst(ring.pos, 0xffd84d, 50, 22);
-    }
-  }
   if (run.type === 'free') { while (rings.length < 6) spawnFree(); clearRings(rings.slice(-2)); }
 }
 function updateRings(dt) {
@@ -1204,12 +1285,10 @@ function updateRings(dt) {
     r.mesh.scale.setScalar(i === 0 ? 1 + 0.035 * Math.sin(performance.now() / 160) : 1);
     if (r.label) r.label.material.opacity = i === 0 ? 1 : 0.55;
   });
-  const nowMs = performance.now();
-  if (rings[0] !== lastTarget || (lastTarget && nowMs - lastGuide > 3000 && lastTarget.pos.distanceTo(P.pos) > 45)) {
-    lastTarget = rings[0]; lastGuide = nowMs;
-    if (lastTarget && lastTarget.note && S.mode === 'mic') sfx.guide(noteFreq(lastTarget.note.semis));
-  }
-  fading = fading.filter(f => { f.t += dt; f.ring.mesh.scale.setScalar(1 + (1 - Math.pow(1 - Math.min(1, f.t / 0.6), 3)) * 0.9); ringLook(f.ring, f.ring.look || 0x7ee08a, 3, Math.max(0, 1 - f.t / 0.6), dt * 4); if (f.ring.label) f.ring.label.material.opacity = Math.max(0, 1 - f.t * 2); if (f.t > 0.6) { removeRing(f.ring); return false; } return true; });
+  fadeRings(dt);
+}
+function fadeRings(dt) {
+  fading = fading.filter(f => { f.t += dt * (f.fast || 1); f.ring.mesh.scale.setScalar(1 + (1 - Math.pow(1 - Math.min(1, f.t / 0.6), 3)) * 0.9); ringLook(f.ring, f.ring.look || 0x7ee08a, 3, Math.max(0, 1 - f.t / 0.6), dt * 4); if (f.ring.label) f.ring.label.material.opacity = Math.max(0, 1 - f.t * 2); if (f.t > 0.6) { removeRing(f.ring); return false; } return true; });
 }
 
 let shakeAmt = 0;
@@ -1311,8 +1390,8 @@ const BADGES = [
   { id: 'pilot',   icon: '🎓', name: 'Pilot’s license', desc: 'Finish First Flight' },
   { id: 'roll',    icon: '🌀', name: 'Barrel roll',     desc: 'Do a barrel roll' },
   { id: 'sharp',   icon: '🎯', name: 'Sharpshooter',    desc: 'Pop 5 balloons in one flight' },
-  { id: 'perfect', icon: '💯', name: 'Perfect course',  desc: SONGS_ON ? 'Every ring of a melody course' : 'Every ring of a daily course' },
-  { id: 'tune',    icon: '🎵', name: 'Pitch perfect',   desc: '10 rings in tune in one flight' },
+  { id: 'perfect', icon: '💯', name: 'Perfect course',  desc: SONGS_ON ? 'Every ring of a daily course or a song' : 'Every ring of a daily course' },
+  { id: 'tune',    icon: '🎵', name: 'Pitch perfect',   desc: '10 notes in tune in one song' },
   { id: 'streak',  icon: '🔥', name: 'Unstoppable',     desc: '15 rings in a row' },
   { id: 'daily3',  icon: '📅', name: 'Regular',         desc: 'A 3-day daily streak' },
   { id: 'party',   icon: '🎉', name: 'Party animal',    desc: 'Finish a party' }
@@ -1387,9 +1466,11 @@ const tHintW = n => n > 1 ? 116 : 70;
 function hud() {
   if (run.type === 'free') { UI.put($('sTime'), fmtTime(Math.ceil(run.timeLeft))); $('sTime').classList.toggle('low', run.timeLeft < 10); }
   else if (run.type === 'tut') UI.put($('sTime'), `${Math.min(run.lesson + 1, LESSONS.length)}/${LESSONS.length}`);
+  else if (run.type === 'song') UI.put($('sTime'), `${G.total}/${run.song.notes.length}`);
   else { const done = run.song.notes.length - rings.filter(r => !r.finish).length; UI.put($('sTime'), `${done}/${run.song.notes.length}`); }
   if (UI.put($('sScore'), G.score)) UI.bump($('sScore')); UI.put($('sStreak'), G.streak);
   UI.put($('sRings'), `${G.hit}/${G.total}`); UI.put($('sAlt'), Math.round(P.pos.y));
+  if (run.type === 'song') { $('target').hidden = true; songHud(); return; }
   UI.put($('vy'), (P.vy >= 0 ? '+' : '') + P.vy.toFixed(0));
   $('brake').classList.toggle('on', !!C.brake);
   $('roll').classList.toggle('on', P.rollT >= 0);
@@ -1409,21 +1490,10 @@ function hud() {
       $('pMark').style.left = pct(S.invert ? -C.semis : C.semis) + '%';
       UI.put($('note'), C.pitchActive ? `${noteName(A.freq)} · ${C.semis >= 0 ? '+' : ''}${C.semis.toFixed(1)} st` : `center ${noteName(S.center)}`);
     }
-    // sing-along widget
-    const tgt = rings[0], show = run.type === 'course' && tgt && tgt.note;
-    $('sing').hidden = !show;
-    if (show) {
-      const s = sungSemis(), you = $('singYou');
-      if (s === null) { UI.put(you, 'sing it'); you.classList.remove('ok'); }
-      else {
-        const d = octFold(s - tgt.note.semis), ok = Math.abs(d) <= 1;
-        UI.put(you, ok ? 'in tune!' : d < 0 ? 'go higher ▲' : 'go lower ▼'); you.classList.toggle('ok', ok);
-      }
-    }
   } else {
     $('volFill').style.height = (50 + C.vyTarget * 3) + '%'; $('volRef').style.bottom = '50%';
     $('pMark').style.left = (50 + C.turnInput * S.turnRange / SPAN * 50) + '%';
-    UI.put($('note'), 'keyboard'); $('sing').hidden = true;
+    UI.put($('note'), 'keyboard');
   }
   $('pMark').classList.toggle('on', C.pitchActive);
 
@@ -1449,14 +1519,14 @@ function hud() {
   UI.put($('tHint'), hints.join('   ') || 'hold it'); const hw = tHintW(hints.length), hx = (x + 1) / 2 * innerWidth; $('tHint').style.left = (clamp(hx, hw, innerWidth - hw) - hx).toFixed(0) + 'px';
 }
 function showHud(on) {
-  $('top').hidden = !on; ['vol', 'pitch', 'right'].forEach(id => $(id).hidden = !on || S.mode !== 'mic');
+  $('top').hidden = !on; const song = !!run && run.type === 'song'; ['vol', 'pitch', 'right'].forEach(id => $(id).hidden = !on || S.mode !== 'mic' || song); $('sing').hidden = !on || !song;
   const touchMode = S.mode === 'kb' && IS_TOUCH;
   $('kbHelp').hidden = !(on && S.mode === 'kb' && !IS_TOUCH);
   $('touch').hidden = !(on && touchMode);
   if (on && touchMode) { $('pitch').hidden = true; $('right').hidden = true; }
   $('roll').hidden = $('fire').hidden = !S.tricks;
-  $('sTimeLbl').textContent = run && run.type === 'course' ? SONGS_ON ? 'Notes' : 'Course' : run && run.type === 'tut' ? 'Lesson' : 'Time';
-  if (!on) { $('crewHud').hidden = true; $('target').hidden = true; $('sing').hidden = true; }
+  $('sTimeLbl').textContent = run && run.type === 'course' ? 'Course' : run && run.type === 'song' ? 'Notes' : run && run.type === 'tut' ? 'Lesson' : 'Time';
+  if (!on) { $('crewHud').hidden = true; $('target').hidden = true; }
   if (!$('coach').hidden) coachPos();
 }
 
@@ -1781,8 +1851,8 @@ function showMenu() {
   const fb = bests.free;
   $('freeList').innerHTML = `<button class="run tut${store.get(tutKey(), false) ? '' : ' first'}" data-run="tut">${TUT_PIC}<b>First Flight</b><span class="diff">Six quick lessons</span><div class="meta"><span>${store.get(tutKey(), false) ? 'Done ✓' : 'Start here'}</span></div></button>` + `<button class="run free" data-run="free">${FREE_PIC}<b>Free Flight</b><span class="diff">${FREE_SECONDS} seconds, endless rings</span><div class="meta"><span class="stars">${starStr(fb ? fb.stars || freeStars(fb.score) : 0)}</span><span>${fb ? fb.score : 'not flown yet'}</span></div></button>`;
   if (SONGS_ON) $('songList').innerHTML = SONGS.map(s => {
-    const b = bests[s.id];
-    return `<button class="run" data-run="${s.id}">${songPic(s)}<b>${s.name}</b><span class="diff">${['', 'Easy', 'Medium', 'Hard'][s.diff]}, ${s.notes.length} notes${s.tag ? ` <span style="color:var(--gold)">${s.tag}</span>` : ''}</span><div class="meta"><span class="stars">${starStr(b ? b.stars : 0)}</span><span>${b ? `${b.score} · ♪${b.tune}/${s.notes.length}` : 'not flown'}</span></div></button>`;
+    const b = bests['song:' + s.id];
+    return `<button class="run" data-run="${s.id}">${songPic(s)}<b>${s.name}</b><span class="diff">${['', 'Easy', 'Medium', 'Hard'][s.diff]}, ${s.notes.length} notes${s.tag ? ` <span style="color:var(--gold)">${s.tag}</span>` : ''}</span><div class="meta"><span class="stars">${starStr(b ? b.stars : 0)}</span><span>${b ? `${b.score} · ♪${b.tune}/${s.notes.length}` : 'not sung yet'}</span></div></button>`;
   }).join('');
   document.querySelectorAll('[data-run]').forEach(el => el.onclick = () => launch(el.dataset.run));
   paintMenu(); badgeMenu(); document.querySelectorAll('.rail').forEach(r => { r.scrollLeft = 0; });
@@ -1800,28 +1870,29 @@ const TABS = UI.tabs($('tabs')); document.querySelectorAll('.rail').forEach(UI.r
 $('mVoice').onclick = () => startMic('vowel');
 function goFull() { if (IS_MOBILE && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {}); }
 function launch(id) { // start under a screen wipe so building the course never shows
+  if (SONGS.some(q => q.id === id) && S.mode !== 'mic') { SAFE.notice('song', 'You fly a song by singing it, so it needs your microphone.', [['Use my voice', () => startMic(S.steer)], ['Dismiss']]); return; }
   const s = id === 'daily' ? dailySong() : SONGS.find(q => q.id === id); goFull(); sfxInit();
-  UI.wipe(s ? s.name : id === 'tut' ? 'First Flight' : 'Free Flight', s ? id === 'daily' ? 'Today’s course' : `${s.notes.length} notes` : id === 'tut' ? 'Learn the controls' : `${PARTY.on ? 60 : FREE_SECONDS} seconds`, () => startRun(id));
+  UI.wipe(s ? s.name : id === 'tut' ? 'First Flight' : 'Free Flight', s ? id === 'daily' ? 'Today’s course' : 'Listen to a line, then sing it back' : id === 'tut' ? 'Learn the controls' : `${PARTY.on ? 60 : FREE_SECONDS} seconds`, () => startRun(id));
 }
 function startRun(id, net) {
   setTimeout(SAFE.arm, 0);
   keepAwake();
   if (IS_MOBILE && !document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-  if (IS_MOBILE && innerHeight > innerWidth && !tipped) { tipped = true; setTimeout(() => toast2('Tip: turn your phone sideways for a wider view', 'var(--ink)'), 1300); }
+  if (IS_MOBILE && innerHeight > innerWidth && !tipped && !SONGS.some(q => q.id === id)) { tipped = true; setTimeout(() => toast2('Tip: turn your phone sideways for a wider view', 'var(--ink)'), 1300); }
   sfxInit(); if (SFX.ctx) SFX.ctx.resume();
   hideOverlays();
-  Object.assign(G, { score: 0, streak: 0, best: 0, hit: 0, total: 0, crashes: 0, tune: 0, pops: 0, tricks: 0, shots: 0, marks: [] });
+  Object.assign(G, { score: 0, streak: 0, best: 0, hit: 0, total: 0, crashes: 0, tune: 0, perfect: 0, pops: 0, tricks: 0, shots: 0, marks: [] });
   P.vy = 0; P.turn = 0; P.speed = 38; P.rollT = -1; P.pos.y = 70; if (net) { P.pos.set(0, 70, 0); P.yaw = 0; P.safe = 0; }
   if (id === 'free') run = { type: 'free', id, key: id, timeLeft: PARTY.on ? 60 : FREE_SECONDS, ended: false };
   else if (id === 'tut') run = { type: 'tut', id, key: id, lesson: 0, ended: false };
   else if (id === 'daily') { const song = dailySong(net ? net.day : undefined); run = { type: 'course', id, key: 'daily:' + song.day, daily: true, song, ended: false }; }
-  else run = { type: 'course', id, key: id, song: SONGS.find(s => s.id === id), ended: false };
+  else run = { type: 'song', id, key: 'song:' + id, song: SONGS.find(s => s.id === id), ended: false };
   run.party = PARTY.on; if (net) { run.net = net; run.wait = Infinity; run.rand = seeded(net.seed); } ghostStart(); coach(null); setSky(run.song && run.song.sky || 'sunset', !!(run.song && run.song.snow)); clearTrail(); camCut(); snow.visible = !!(run.song && run.song.snow);
-  if (run.type === 'free') buildFree(); else if (run.type === 'tut') placeLesson(); else buildCourse(run.song);
+  if (run.type === 'free') buildFree(); else if (run.type === 'tut') placeLesson(); else if (run.type === 'song') buildSong(run.song); else buildCourse(run.song);
   if (net) friendsStart(net); else hideFriends();
   phase = 'fly'; layoutStrip(); showHud(true); syncPause(); clipStart();
   if (net) { toast('Get ready', 'var(--ink)'); NET.status('ready'); }
-  else if (run.type !== 'tut') setTimeout(() => phase === 'fly' && toast('Go!', 'var(--ink)'), 450);
+  else if (run.type !== 'tut' && run.type !== 'song') setTimeout(() => phase === 'fly' && toast('Go!', 'var(--ink)'), 450);
 }
 function endRun() {
   if (run.ended) return; run.ended = true;
@@ -1842,16 +1913,16 @@ function showResults() {
     $('results').hidden = false; $('rClip').hidden = true; $('rClipTip').hidden = true; clipStop(); return;
   }
   const starsBefore = totalStars();
-  const course = run.type === 'course', n = course ? run.song.notes.length : 0;
+  const song = run.type === 'song', course = song || run.type === 'course', n = course ? run.song.notes.length : 0;
   const frac = course ? G.hit / n : 0;
-  const stars = course ? (frac >= 1 ? 3 : frac >= 0.8 ? 2 : frac >= 0.5 ? 1 : 0) : freeStars(G.score); run.lastStars = stars;
+  const stars = song ? (frac >= 0.9 ? 3 : frac >= 0.7 ? 2 : frac >= 0.4 ? 1 : 0) : course ? (frac >= 1 ? 3 : frac >= 0.8 ? 2 : frac >= 0.5 ? 1 : 0) : freeStars(G.score); run.lastStars = stars;
   const prev = bests[run.key];
   const isBest = !prev || G.score > prev.score;
   if (isBest && G.score > 0) ghostSave();
   if (isBest) { bests[run.key] = { score: G.score, stars: Math.max(stars, prev ? prev.stars || 0 : 0), tune: Math.max(G.tune, prev ? prev.tune || 0 : 0) }; }
   else if (course) { prev.stars = Math.max(prev.stars || 0, stars); prev.tune = Math.max(prev.tune || 0, G.tune); }
   store.set('bests', bests);
-  $('resKind').textContent = run.daily ? 'Daily challenge' : course ? 'Course complete' : 'Time’s up';
+  $('resKind').textContent = run.daily ? 'Daily challenge' : song ? 'Song complete' : course ? 'Course complete' : 'Time’s up';
   if (run.party) {
     const who = PARTY.players[PARTY.i]; if (PARTY.scores.length === PARTY.i) PARTY.scores.push({ name: who, score: G.score });
     $('resKind').textContent = `Party · ${who}`; $('rRetry').hidden = true;
@@ -1868,9 +1939,8 @@ function showResults() {
   $('resStars').hidden = !!run.net;
   $('resBest').hidden = !(isBest && G.score > 0);
   if (run.net) { $('rRetry').textContent = 'Back to the room'; $('rRetry').hidden = !NET.room; $('rMenu').textContent = 'Leave room'; $('rShare').hidden = true; friendsBoard(); }
-  const cells = [['Score', G.score], ['Rings', course ? `${G.hit}/${n}` : `${G.hit}/${G.total}`], ['Best streak', G.best]];
-  if (SONGS_ON && course && S.mode === 'mic') cells.push(['In tune', `${G.tune}/${n}`]);
-  cells.push(['Balloons', G.pops], ['Barrel rolls', G.tricks], ['Splashes', G.crashes]);
+  const cells = [['Score', G.score], [song ? 'Notes in tune' : 'Rings', course ? `${G.hit}/${n}` : `${G.hit}/${G.total}`], ['Best streak', G.best]];
+  if (song) cells.push(['Spot on', G.perfect]); else cells.push(['Balloons', G.pops], ['Barrel rolls', G.tricks], ['Splashes', G.crashes]);
   $('resGrid').innerHTML = cells.map(([k, v]) => `<div class="res"><b>${v}</b><span>${k}</span></div>`).join('');
   $('results').hidden = false; UI.count($('resGrid').querySelector('b'), G.score);
   $('rClip').hidden = true; $('rClip').textContent = 'Share replay'; $('rClipTip').hidden = CLIP.on || !CLIP_OK;
@@ -1928,7 +1998,7 @@ async function startMic(steer) {
   finally { clearTimeout(slow); micBusy = false; }
 }
 function byHand() { // carry on without the microphone, from wherever the player is
-  S.mode = 'kb'; if (phase === 'calib' || phase === 'check') { calibUndo(); showMenu(); } else if (phase === 'fly') { layoutStrip(); showHud(true); } else if (phase === 'menu') showMenu(); syncPause();
+  S.mode = 'kb'; if (phase === 'calib' || phase === 'check') { calibUndo(); showMenu(); } else if (run && run.type === 'song' && phase !== 'menu') showMenu(); else if (phase === 'fly') { layoutStrip(); showHud(true); } else if (phase === 'menu') showMenu(); syncPause();
 }
 async function micLost() { // it stopped in the middle of things: get it back quietly, or say so and offer another way to play
   A.voiced = false; A.db = A.dbS = -100; A.vturnS = A.semisS = 0; A.burst = null; micStream = null; if (S.mode !== 'mic') return;
@@ -1966,7 +2036,6 @@ $('setInv').onchange = e => { S.invert = e.target.checked; layoutStrip(); savePr
 $('setComp').onchange = e => { S.comp = e.target.checked; syncPause(); saveProfile(); };
 $('setSound').checked = SFX.on; $('setSound').onchange = e => setSound(e.target.checked);
 $('setClips').checked = CLIP.on; $('setClips').onchange = e => setClips(e.target.checked); if (!CLIP_OK) $('setClips').closest('.set').hidden = true;
-$('setGuide').closest('.set').hidden = !SONGS_ON; $('setGuide').checked = SFX.guide; $('setGuide').onchange = e => { SFX.guide = e.target.checked; store.set('guide2', SFX.guide); };
 $('setClimb').value = S.volSens; $('oClimb').textContent = S.volSens;
 $('setClimb').addEventListener('change', saveProfile);
 $('setAutoLv').onchange = e => { S.autoLv = e.target.checked; S.lvAdj = 0; syncPause(); saveProfile(); };
@@ -1984,7 +2053,7 @@ $('mPilot').onclick = showPilots;
 
 /* ---------------- party mode ---------------- */
 const PARTY = { on: false, players: [], course: 'daily', i: 0, scores: [], home: null, picked: null };
-const partyCourses = () => [['daily', dailySong().name], ['free', 'Free Flight · 60 s'], ...SONGS.map(x => [x.id, x.name])];
+const partyCourses = () => [['daily', dailySong().name], ['free', 'Free Flight · 60 s'], ...(S.mode === 'mic' ? SONGS : []).map(x => [x.id, x.name])];
 function showPartySetup() {
   hideOverlays(); $('party').hidden = false;
   if (!PARTY.picked) PARTY.picked = new Set(PILOTS.names);
@@ -2101,13 +2170,13 @@ function friendShots() { // a pew that reaches a friend's plane rolls it over; t
 $('mFriends').onclick = () => { sfxInit(); NET.open(); };
 NET.init({
   letter: 'F', path: '/flight/', other: { letter: 'R', path: '/racing/' }, size: SIZE, courseWord: 'Course', startWord: 'Start flying', invite: 'Fly with me in Flight Singulator! You steer a plane with your voice.',
-  courses: () => [{ id: 'free', name: `Free Flight, ${FREE_SECONDS} s` }, { id: 'daily', name: dailySong().name }, ...SONGS.map(x => ({ id: x.id, name: x.name }))], color: () => planeTrim.color.getHex(), toast: m => toast2(m, 'var(--bad)'),
+  courses: () => [{ id: 'free', name: `Free Flight, ${FREE_SECONDS} s` }, { id: 'daily', name: dailySong().name }], color: () => planeTrim.color.getHex(), toast: m => toast2(m, 'var(--bad)'),
   open() { if (run && run.net) { run = null; clearWorld(); } hideFriends(); if (phase !== 'menu') { phase = 'menu'; showHud(false); clearTrail(); coach(null); setSky('sunset'); snow.visible = false; clipDiscard(); clearIdle(); } hideOverlays(); clearToasts(); },
   back: () => showMenu(),
   setup: (course, ids) => ({ day: localDay(), seed: Math.floor(Math.random() * 1e9), grid: ids }),
-  valid: (c, ids) => /^\d{4}-\d\d-\d\d$/.test(c.day) && Number.isInteger(c.seed) && Array.isArray(c.grid) && c.grid.length <= 6 && c.grid.every(v => ids.includes(v)) && c.grid.includes(NET.id) && (c.course === 'free' || c.course === 'daily' || SONGS.some(x => x.id === c.course)),
+  valid: (c, ids) => /^\d{4}-\d\d-\d\d$/.test(c.day) && Number.isInteger(c.seed) && Array.isArray(c.grid) && c.grid.length <= 6 && c.grid.every(v => ids.includes(v)) && c.grid.includes(NET.id) && (c.course === 'free' || c.course === 'daily'),
   start(cfg) {
-    const s = cfg.course === 'daily' ? dailySong(cfg.day) : SONGS.find(q => q.id === cfg.course); goFull(); sfxInit(); (function go() { if (UI.busy) return void setTimeout(go, 100); UI.wipe(s ? s.name : 'Free Flight', `${NET.players.length} friends, highest score wins`, () => { if (NET.room) startRun(cfg.course, cfg); else showMenu(); }); })();
+    const s = cfg.course === 'daily' ? dailySong(cfg.day) : null; goFull(); sfxInit(); (function go() { if (UI.busy) return void setTimeout(go, 100); UI.wipe(s ? s.name : 'Free Flight', `${NET.players.length} friends, highest score wins`, () => { if (NET.room) startRun(cfg.course, cfg); else showMenu(); }); })();
   },
   go() { if (run && run.net) run.wait = 3.4; },
   snapshot: () => run && run.net && (phase === 'fly' || phase === 'results') ? packPlane() : null,
@@ -2144,7 +2213,8 @@ function frame(now) {
   if (phase === 'fly' && run.wait > 0) friendsWait(dt, now);
   else if (phase === 'fly') {
     ghostTick(dt);
-    controls(now, dt); if (run.type === 'tut' && run.hold) { P.vy = 0; P.turn *= 0.5; } physics(dt); updateRings(dt); updateShots(dt, now); tutTick();
+    if (run.type === 'song') songTick(dt, now); else {
+    controls(now, dt); if (run.type === 'tut' && run.hold) { P.vy = 0; P.turn *= 0.5; } physics(dt); updateRings(dt); updateShots(dt, now); tutTick(); }
     if (run.type === 'free' && !run.ended) { const before = Math.ceil(run.timeLeft); run.timeLeft -= dt; if (run.timeLeft <= 5 && Math.ceil(run.timeLeft) < before) sfx.beep(); if (run.timeLeft <= 0) { run.timeLeft = 0; endRun(); } }
   } else if (phase !== 'pause') {
     idleYaw += dt * 0.12; P.yaw = idleYaw; P.vy = 0; P.turn += (-0.32 - P.turn) * Math.min(1, dt * 2);
@@ -2161,9 +2231,9 @@ function frame(now) {
   const flying = phase === 'fly' || phase === 'pause', ease = k => 1 - Math.exp(-dt * k);
   mix += ((flying ? 1 : 0) - mix) * ease(flying ? 3.2 : 2.4); if (mix > 0.999) mix = 1; if (mix < 0.001) mix = 0;
   camYaw += (P.yaw - camYaw) * ease(3.4); camRise += (P.vy - camRise) * ease(3);
-  const tall = camera.aspect < 1, back = 15.5 + (P.speed - 18) * 0.1;
+  const tall = camera.aspect < 1, inSong = flying && run && run.type === 'song', back = inSong ? 36 : 15.5 + (P.speed - 18) * 0.1;
   cB.copy(P.pos).addScaledVector(fwdOf(camYaw), -back); cB.y += 4.6 - camRise * 0.1; if (cB.y < 2) cB.y = 2;
-  lB.copy(P.pos).addScaledVector(fwdOf(camYaw), 14); lB.y += 0.8 + camRise * 0.24;
+  lB.copy(P.pos).addScaledVector(fwdOf(camYaw), 14); lB.y += 0.8 + camRise * 0.24; if (inSong) { cB.y = run.camY + 9; lB.y = run.camY; }
   heroAng += dt * (0.1 + heroSpin * 5); heroSpin *= Math.pow(0.08, dt); const near = ($('menu').hidden ? 12.5 : 14.5) * (tall ? 1.25 : 1), ha = P.yaw + heroAng;
   cA.set(P.pos.x + Math.sin(ha) * near, P.pos.y + 2.6 + Math.sin(now / 5000) * 1.4, P.pos.z + Math.cos(ha) * near); lA.copy(P.pos);
   const m = mix * mix * (3 - 2 * mix); camera.position.lerpVectors(cA, cB, m); lA.lerp(lB, m);
@@ -2193,7 +2263,7 @@ SAFE.init({
 SAFE.askMic({ title: 'Fly with your voice?', text: (NET.pending ? 'A friend invited you. ' : '') + 'You sing to fly the plane, so the game needs your microphone. Your voice never leaves your device.', yes: () => $(S.steer === 'pitch' && S.cal.pitch ? 'btnPitch' : 'btnVowel').click(), no: () => $('btnKb').click() });
 requestAnimationFrame(frame);
 
-window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, X, camera, startRun, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, friends, get phase() { return phase; }, get ghostVis() { return ghost.visible; }, ghost, ghostTag };
+window.__vw = { get song() { return run && run.sg; }, S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, X, camera, startRun, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, friends, get phase() { return phase; }, get ghostVis() { return ghost.visible; }, ghost, ghostTag };
 })();
 </script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
