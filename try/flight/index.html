@@ -21,8 +21,8 @@ Object.defineProperty(window, 'localStorage', { value: fake, configurable: true 
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="stylesheet" href="/shared/fonts.css?v=27">
-<link rel="stylesheet" href="/shared/ui.css?v=27">
+<link rel="stylesheet" href="/shared/fonts.css?v=28">
+<link rel="stylesheet" href="/shared/ui.css?v=28">
 <style>
 #sing{left:50%;bottom:calc(74px + var(--sb));translate:-50% 0;display:flex;gap:10px;font-weight:700;font-size:22px;white-space:nowrap}
 #sing .lbl{color:var(--gold)}#singYou.ok{color:var(--good)}
@@ -227,12 +227,12 @@ Object.defineProperty(window, 'localStorage', { value: fake, configurable: true 
   </div>
 </div>
 
-<script src="/shared/safe.js?v=27"></script>
-<script src="/vendor/three.min.js?v=27"></script>
-<script src="/shared/gfx.js?v=27"></script>
-<script src="/shared/ui.js?v=27"></script>
-<script src="/shared/player.js?v=27"></script>
-<script src="/shared/net.js?v=27"></script>
+<script src="/shared/safe.js?v=28"></script>
+<script src="/vendor/three.min.js?v=28"></script>
+<script src="/shared/gfx.js?v=28"></script>
+<script src="/shared/ui.js?v=28"></script>
+<script src="/shared/player.js?v=28"></script>
+<script src="/shared/net.js?v=28"></script>
 <script>
 (() => {
 'use strict';
@@ -666,7 +666,7 @@ const water = new THREE.Mesh(new THREE.PlaneGeometry(7600, 7600), waterMat); wat
 const WRAP_I = 2000, islands = [], boats = [], birds = [], lampGlow = [];
 X.shapes.lite = true;
 const isleMat = X.terrain({ sand: 0xf2d9a2, g1: 0x4f8f3a, g2: 0x86b04a, rock: 0x8d7a74, sandY: 2.6 });
-const propMat = X.kit({ sway: 0.075, side: THREE.DoubleSide }), hardMat = X.kit({ rough: 0.7 });
+const propMat = X.kit({ sway: 0.075, hgt: true, side: THREE.DoubleSide }), hardMat = X.kit({ rough: 0.7 });
 const PALM = X.shapes.palm(), TREE = X.shapes.tree(), PINE = X.shapes.pine(), BUSH = X.shapes.bush(0x5d9a44), ROCK = X.shapes.rock(), HOUSE = [X.shapes.house(0xfff6e6, 0xd8643e, 1.6), X.shapes.house(0xffe2c4, 0xb84d3a, 1.6), X.shapes.house(0xf0f6fa, 0x3f7fae, 1.6)];
 const ISLE_KINDS = [ // R radius, H peak, kind
   { R: 74, H: 46, k: 'peak' }, { R: 58, H: 16, k: 'village' }, { R: 92, H: 74, k: 'volcano' }, { R: 40, H: 20, k: 'light' }, { R: 62, H: 30, k: 'jungle' }, { R: 34, H: 10, k: 'cay' }, { R: 84, H: 62, k: 'peak' }, { R: 46, H: 52, k: 'stack' }
@@ -684,19 +684,28 @@ const ISLE_KINDS = [ // R radius, H peak, kind
   for (let i = 0; i <= N; i++) for (let j = 0; j < A; j++) { const a = j / A * Math.PI * 2, r = coast(a) * Math.pow(i / N, 0.85) * 1.22, x = Math.cos(a) * r, z = Math.sin(a) * r; pos.push(x, height(x, z), z); }
   for (let i = 0; i < N; i++) for (let j = 0; j < A; j++) { const a = i * A + j, b = i * A + (j + 1) % A; idx.push(a, b, a + A, b, b + A, a + A); }
   const land = new THREE.BufferGeometry(); land.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); land.setIndex(idx); land.computeVertexNormals();
+  // height of the hill as drawn (the mesh is coarser than height()), so nothing planted on it floats or sinks
+  const ground = (x, z) => {
+    const j = Math.floor(((Math.atan2(z, x) / (Math.PI * 2)) + 1) % 1 * A) % A, a0 = j / A * Math.PI * 2, a1 = (j + 1) / A * Math.PI * 2, r0 = coast(a0) * 1.22, r1 = coast(a1) * 1.22, D = Math.sin(a1 - a0), p = (x * Math.sin(a1) - z * Math.cos(a1)) / (D * r0), q = (z * Math.cos(a0) - x * Math.sin(a0)) / (D * r1);
+    const i = Math.min(N - 1, Math.floor(N * Math.pow(p + q, 1 / 0.85))), s0 = Math.pow(i / N, 0.85), s1 = Math.pow((i + 1) / N, 0.85), Y = (i, j) => pos[(i * A + j % A) * 3 + 1], ya = Y(i, j), yb = Y(i, j + 1), yc = Y(i + 1, j), yd = Y(i + 1, j + 1);
+    if (i && p / s1 + q / s0 < 1) { const k = (yc - ya) / (s1 - s0); return ya + (p - s0) * k + q * (k + (yb - ya) / s0); }
+    const k = (yd - yb) / (s1 - s0); return yb + (q - s0) * k + p * (yc - yb + s0 * k) / s1;
+  };
   // shallows and foam: a skirt around the waterline
   const sp = [], si = [], M = 5; for (let i = 0; i <= M; i++) for (let j = 0; j < A; j++) { const a = j / A * Math.PI * 2, r = coast(a) * 0.97 + i / M * (26 + d.R * 0.28); sp.push(Math.cos(a) * r, 0, Math.sin(a) * r); ed.push(i / M); }
   for (let i = 0; i < M; i++) for (let j = 0; j < A; j++) { const a = i * A + j, b = i * A + (j + 1) % A; si.push(a, b, a + A, b, b + A, a + A); }
   const sh = new THREE.BufferGeometry(); sh.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sh.setAttribute('edge', new THREE.Float32BufferAttribute(ed, 1)); sh.setIndex(si);
   const soft = [], hard = [], lamps = [], put = (L, g, x, y, z, s, ry) => L.push(X.xf(g.clone(), x, y, z, 0, ry, 0, s));
+  const plant = (g, x, y, z, s, ry) => { put(soft, g, x, y, z, s, ry); const q = soft[soft.length - 1], p = q.attributes.position, h = new Float32Array(p.count); for (let i = 0; i < p.count; i++) h[i] = p.getY(i) - y; q.setAttribute('hgt', new THREE.BufferAttribute(h, 1)); }; // the wind bends each plant from its own foot, not from sea level
   const want = { peak: 46, village: 26, volcano: 34, light: 12, jungle: 70, cay: 12, stack: 24 }[d.k] * (IS_MOBILE ? 0.5 : 1); let got = 0;
   const homes = d.k === 'village' ? 11 : d.k === 'peak' ? 4 : 0; let h = 0; const taken = [];
   for (let i = 0; i < 900 && (got < want || h < homes); i++) {
     const a = rnd() * 6.283, r = Math.sqrt(rnd()) * coast(a) * 0.92, x = Math.cos(a) * r, z = Math.sin(a) * r, y = height(x, z), sl = Math.hypot(height(x + 2, z) - y, height(x, z + 2) - y) / 2;
     if (y < 1.4 || sl > 0.85 || taken.some(t => Math.hypot(t[0] - x, t[1] - z) < t[2])) continue;
-    if (h < homes && sl < 0.4 && y < 14 && y > 2.2) { put(hard, HOUSE[h % 3], x, y - 0.7, z, 1.15 + rnd() * 0.5, rnd() * 6.28); taken.push([x, z, 8]); h++; continue; }
+    const gy = ground(x, z);
+    if (h < homes && sl < 0.4 && y < 14 && y > 2.2) { put(hard, HOUSE[h % 3], x, gy - 0.7, z, 1.15 + rnd() * 0.5, rnd() * 6.28); taken.push([x, z, 8]); h++; continue; }
     if (got >= want) continue; got++; taken.push([x, z, 1.8]);
-    const s = 0.85 + rnd() * 0.65; if (y < 6 && d.k !== 'stack') put(soft, PALM, x, y - 0.2, z, s, rnd() * 6.28); else if (rnd() < 0.2) put(soft, BUSH, x, y, z, s * 1.5, rnd() * 6.28); else put(soft, d.k === 'peak' || d.k === 'stack' ? PINE : TREE, x, y - 0.3, z, s * 1.05, rnd() * 6.28);
+    const s = 0.85 + rnd() * 0.65; if (y < 6 && d.k !== 'stack') plant(PALM, x, gy - 0.2, z, s, rnd() * 6.28); else if (rnd() < 0.2) plant(BUSH, x, gy, z, s * 1.5, rnd() * 6.28); else plant(d.k === 'peak' || d.k === 'stack' ? PINE : TREE, x, gy - 0.3, z, s * 1.05, rnd() * 6.28);
   }
   for (let i = 0; i < 7; i++) { const a = rnd() * 6.283, r = coast(a) * (0.94 + rnd() * 0.22); put(hard, ROCK, Math.cos(a) * r, 0, Math.sin(a) * r, 1.4 + rnd() * 3, rnd() * 6); }
   const cyl = (r0, r1, hh, x, y, z, c, k) => hard.push(X.tint(X.noUv(X.xf(new THREE.CylinderGeometry(r0, r1, hh, 16), x, y, z)), c, k));

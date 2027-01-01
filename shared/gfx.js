@@ -147,7 +147,7 @@ function tint(g, c, k = 0, vary) { // vertex colour; k > 0 makes it glow (values
 }
 function merge(list) {
   const gs = list.map(g => { const q = g.index ? g.toNonIndexed() : g; if (!q.attributes.normal) q.computeVertexNormals(); return q; }), n = gs.reduce((s, g) => s + g.attributes.position.count, 0), out = new T.BufferGeometry();
-  for (const [k, w] of [['position', 3], ['normal', 3], ['color', 3]]) { const a = new Float32Array(n * w); let o = 0; for (const g of gs) { const s = g.attributes[k]; if (s) a.set(s.array.subarray(0, s.count * w), o); else a.fill(1, o, o + g.attributes.position.count * w); o += g.attributes.position.count * w; } out.setAttribute(k, new T.BufferAttribute(a, w)); }
+  for (const [k, w] of [['position', 3], ['normal', 3], ['color', 3], ...(gs.some(g => g.attributes.hgt) ? [['hgt', 1]] : [])]) { const a = new Float32Array(n * w); let o = 0; for (const g of gs) { const s = g.attributes[k]; if (s) a.set(s.array.subarray(0, s.count * w), o); else a.fill(1, o, o + g.attributes.position.count * w); o += g.attributes.position.count * w; } out.setAttribute(k, new T.BufferAttribute(a, w)); }
   return out;
 }
 function crease(g, deg = 38) { // smooth shading that keeps hard edges hard
@@ -178,12 +178,12 @@ const WORLD_VS = `#include <begin_vertex>
  vec4 wp_=modelMatrix*vec4(transformed,1.); vWN=normalize(mat3(modelMatrix)*objectNormal);
  #endif
  vWP=wp_.xyz;`;
-function kit(o = {}) { // vertex-coloured material: colours above 1 glow; sway bends with the wind; snow settles on top
-  const sway = o.sway || 0, m = new T.MeshStandardMaterial({ vertexColors: true, roughness: o.rough == null ? 0.82 : o.rough, metalness: o.metal || 0, side: o.side || T.FrontSide, envMapIntensity: o.env == null ? 1 : o.env });
+function kit(o = {}) { // vertex-coloured material: colours above 1 glow; hgt: sway by height above each plant's own foot (attribute), for plants merged into one mesh; sway bends with the wind; snow settles on top
+  const sway = o.sway || 0, hgt = !!o.hgt, m = new T.MeshStandardMaterial({ vertexColors: true, roughness: o.rough == null ? 0.82 : o.rough, metalness: o.metal || 0, side: o.side || T.FrontSide, envMapIntensity: o.env == null ? 1 : o.env });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, { uTime: U.uTime, uSnow: U.uSnow });
-    s.vertexShader = 'varying vec3 vWP,vWN; uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', WORLD_VS + (sway ? `\n { float h_=max(position.y-1.,0.)*${sway.toFixed(4)}; transformed.x+=sin(uTime*1.7+vWP.x*.11+vWP.z*.07)*h_*h_; transformed.z+=cos(uTime*1.3+vWP.z*.13)*h_*h_*.6; }` : ''));
+    s.vertexShader = 'varying vec3 vWP,vWN; uniform float uTime;\n' + (hgt ? 'attribute float hgt;\n' : '') + s.vertexShader.replace('#include <begin_vertex>', WORLD_VS + (sway ? `\n { float h_=max(${hgt ? 'hgt' : 'position.y'}-1.,0.)*${sway.toFixed(4)}; transformed.x+=sin(uTime*1.7+vWP.x*.11+vWP.z*.07)*h_*h_; transformed.z+=cos(uTime*1.3+vWP.z*.13)*h_*h_*.6; }` : ''));
     s.fragmentShader = 'varying vec3 vWP,vWN; uniform float uSnow;\n' + s.fragmentShader.replace('#include <color_fragment>', 'vec3 em_=max(vColor-1.,0.); diffuseColor.rgb*=min(vColor,1.); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.91,1.),uSnow*smoothstep(.35,.75,vWN.y));').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=em_;'); };
-  m.customProgramCacheKey = () => 'kit' + sway; return m;
+  m.customProgramCacheKey = () => 'kit' + sway + hgt; return m;
 }
 function terrain(o) { // o: sand, g1, g2, rock, sandY, snowY, scale
   const u = { cS: { value: col(o.sand) }, c1: { value: col(o.g1) }, c2: { value: col(o.g2) }, cR: { value: col(o.rock) }, ySand: { value: o.sandY }, ySnow: { value: o.snowY == null ? 1e5 : o.snowY } };
