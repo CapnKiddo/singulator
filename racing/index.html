@@ -108,7 +108,7 @@
     </div>
     <div class="btns"><button class="go big" id="btnVowel">Start your engine</button><button class="go alt" id="btnKb" style="min-height:66px;border-radius:18px">Play with keyboard</button></div>
     <p id="micErr" class="tip warn" hidden></p>
-    <p class="tip" id="firstTip">The game learns your voice in about a minute. Find a quiet room first.</p>
+    <p class="tip" id="firstTip">The game learns your voice in about ten seconds. Find a quiet room first.</p>
     <p class="tip" id="mobileTip" hidden>Hold your phone a forearm’s length away and keep it there. Turn it sideways for the widest view.</p>
     <details class="more">
       <summary>More ways to drive</summary>
@@ -354,6 +354,18 @@ function vowelWeights(env) {
   return { ooo: e[0] / s, aah: e[1] / s, eee: e[2] / s };
 }
 computePvar();
+// The short setup records only normal singing. Vowels change colour when loud, so the first loud ones in play are recorded then.
+// A note counts as the vowel it started as, and only while that is still the nearest one.
+const LOUD_TAKE = { ooo: 'oooL', aah: 'vloud', eee: 'eeeL' }, NEAR = { fr: {} };
+function learnLoud(now, newBreath) {
+  if (newBreath) A.sure = null;
+  const v = A.sure && A.sure.v, key = LOUD_TAKE[v]; if (!v || S.takes[key] || now - A.sure.t > 1500 || A.db < S.refV[v] + 3) return;
+  const d = VOWELS.map(x => nearestTake(A.env, x).d); if (VOWELS[d.indexOf(Math.min(...d))] !== v) return;
+  const fr = NEAR.fr[v] || (NEAR.fr[v] = []); fr.push({ env: A.env.slice() }); if (fr.length < 20) return;
+  const take = takeOf(fr); NEAR.fr[v] = [];
+  if (VOWELS.some(x => x !== v && nearestTake(take.m, x).d < 2 * nearestTake(take.m, v).d)) return; // too close to another vowel to be sure
+  S.takes[key] = take; recomputeVowel();
+}
 
 // Vibrato: detrended pitch over the last 0.7 s oscillates 3.5–9 times a second with 0.4–4 semitones peak to peak
 function vibratoNow() {
@@ -400,9 +412,11 @@ function analyze(now) {
       const w = vowelWeights(A.envS);
       if (w) {
         A.w = w; A.cls = VOWELS.reduce((a, b) => w[a] > w[b] ? a : b);
+        if (w[A.cls] > 0.92) A.sure = { v: A.cls, t: now };
         if (S.learn && phase === 'race' && w[A.cls] > 0.92) { const T = nearestTake(A.envS, A.cls).take.m; for (let i = 0; i < T.length; i++) T[i] += (A.envS[i] - T[i]) * 0.0008; }
         A.vturnS += ((w.eee - w.ooo) - A.vturnS) * 0.3;
       } else A.outAt = now; // hold the current turn
+      if (S.learn && phase === 'race') learnLoud(now, wasGap);
     }
     if (wasGap) A.vib.length = 0;
     A.vib.push({ t: now, s: raw1 }); while (A.vib.length && now - A.vib[0].t > 700) A.vib.shift();
@@ -1224,7 +1238,7 @@ const STEP_INFO = {
 };
 const VBASE = { soft: 'aah', vloud: 'aah', oooL: 'ooo', eeeL: 'eee' };
 const LOUDKEYS = ['vloud', 'oooL', 'eeeL'];
-const STEPS = { vowel: ['quiet', 'aah', 'ooo', 'eee', 'soft', 'vloud', 'oooL', 'eeeL', 'pew'], pitch: ['quiet', 'low', 'high', 'loud', 'pew'] };
+const STEPS = { vowel: ['quiet', 'aah', 'ooo', 'eee', 'soft', 'vloud', 'oooL', 'eeeL', 'pew'], pitch: ['quiet', 'low', 'high', 'loud', 'pew'], short: ['quiet', 'aah', 'ooo', 'eee'] }; // short: first time only, the rest is learned in play
 const NEED = { low: 1000, high: 1000, center: 1200, loud: 800, aah: 1400, ooo: 1400, eee: 1400, soft: 800, vloud: 800, oooL: 800, eeeL: 800 }; // ms of steady voice
 const CAL = { tries: {}, bad: {}, seen: [], redoMsg: '', armed: true, ms: 0, last: 0, list: [], i: 0, t0: 0, readyUntil: 0, frames: [], full: true, single: false };
 
@@ -1237,17 +1251,17 @@ function startCalib(steer, quick, single) {
   phase = 'calib'; showHud(false); hideOverlays();
   setTimeout(SAFE.arm, 0);
   $('calib').hidden = false;
-  CAL.single = !!single; CAL.full = !quick && !single; CAL.pw = null; CAL.warn = ''; CAL.noisy = 0; CAL.misses = 0;
+  CAL.single = !!single; CAL.full = !quick && !single; CAL.short = CAL.full && steer === 'vowel' && !S.cal.vowel; if (CAL.short) { NEAR.fr = {}; S.takes = {}; S.loudV = {}; Object.assign(S, { soft: -8, loud: 8, pewJump: 8, pewMin: 12, pewDur: 450 }); } CAL.pw = null; CAL.warn = ''; CAL.noisy = 0; CAL.misses = 0;
   $('calSkip').textContent = S.cal[steer] ? 'Cancel' : IS_TOUCH ? 'Skip, use touch controls' : 'Skip, use the keyboard';
   CAL.tries = {}; CAL.bad = {}; CAL.redoMsg = ''; CAL.last = 0;
-  CAL.list = single ? [single] : quick ? ['quiet'] : STEPS[steer]; CAL.i = 0;
+  CAL.list = single ? [single] : quick ? ['quiet'] : CAL.short ? STEPS.short : STEPS[steer]; CAL.i = 0;
   enterStep(performance.now(), false);
 }
 function enterStep(now, withPause) {
   const key = CAL.list[CAL.i], info = STEP_INFO[key];
   CAL.frames = []; CAL.t0 = now + (withPause ? 900 : 0); CAL.readyUntil = withPause ? now + 900 : 0;
-  $('calStep').textContent = CAL.single ? 'Re-recording one step' : CAL.full ? `${S.steer === 'vowel' ? 'Vowel' : 'Pitch'} calibration · step ${CAL.i + 1} of ${CAL.list.length}` : 'Welcome back · using your saved voice';
-  $('calTitle').textContent = info.title; $('calText').textContent = info.text;
+  $('calStep').textContent = CAL.single ? 'Re-recording one step' : CAL.full ? `${CAL.short ? 'Voice setup' : S.steer === 'vowel' ? 'Vowel calibration' : 'Pitch calibration'} · step ${CAL.i + 1} of ${CAL.list.length}` : 'Welcome back · using your saved voice';
+  $('calTitle').textContent = info.title; $('calText').textContent = CAL.short && key === 'quiet' ? 'Listening to your room for a moment.' : info.text;
   $('calFill').style.width = '0%'; $('calErr').textContent = CAL.redoMsg; CAL.redoMsg = '';
   CAL.armed = key === 'quiet'; CAL.hushAt = CAL.onAt = 0; CAL.waitAt = now; CAL.ms = 0; CAL.seen = []; CAL.heard = -200; CAL.room = [];
 }
@@ -1325,7 +1339,7 @@ function finishStep(now) {
   }
   A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; S.lvAdj = 0;
   CAL.saved = null; saveProfile(); SAFE.keep();
-  if (CAL.full || CAL.single) showCheck(); else showMenu();
+  if (CAL.short && !alikeMsg && !S.micNote) firstGo(); else if (CAL.full || CAL.single) showCheck(); else showMenu();
   if (warn && phase === 'check') { $('ckMic').hidden = false; $('ckMic').textContent = warn; } else if (warn) toast2(warn, 'var(--bad)');
   if (alikeMsg) $('ckTestTxt').textContent = alikeMsg;
 }
@@ -1385,7 +1399,7 @@ function calibTick(now) {
   if (now < CAL.readyUntil) { $('calLive').textContent = 'Get ready…'; return; }
   if (key === 'quiet') {
     CAL.frames.push({ db: A.db });
-    const p = (now - CAL.t0) / 2000; $('calFill').style.width = clamp(p, 0, 1) * 100 + '%';
+    const p = (now - CAL.t0) / (CAL.short ? 1200 : 2000); $('calFill').style.width = clamp(p, 0, 1) * 100 + '%';
     $('calLive').textContent = `${A.db.toFixed(0)} dB`;
     if (p >= 1) finishStep(now);
     return;
@@ -1399,7 +1413,7 @@ function calibTick(now) {
   const ok = A.voiced && settled && (key !== 'loud' || A.db > CAL.lowDb + 3) && (key !== 'soft' || A.db < S.refV.aah - 2) && (!LOUDKEYS.includes(key) || A.db > S.refV[VBASE[key]] + 2);
   if (ok) CAL.ms += step;
   if (ok) CAL.frames.push({ f: A.freq, db: A.db, env: A.env.slice() });
-  const p = CAL.ms / NEED[key]; $('calFill').style.width = clamp(p, 0, 1) * 100 + '%';
+  const p = CAL.ms / (CAL.short ? 1000 : NEED[key]); $('calFill').style.width = clamp(p, 0, 1) * 100 + '%';
   if (key === 'loud') {
     const up = A.db - CAL.lowDb;
     $('calLive').textContent = A.voiced ? (up < 3 ? 'Louder…' : `+${up.toFixed(0)} dB louder ✓ keep it going`) : '…listening';
@@ -1446,6 +1460,9 @@ function pewCalTick(now) {
 const TEST = { on: false };
 const REDO = { vowel: [['aah', '“aah”'], ['ooo', '“ooo”'], ['eee', '“eee”'], ['soft', 'Soft'], ['vloud', 'Loud “aah”'], ['oooL', 'Loud “ooo”'], ['eeeL', 'Loud “eee”'], ['pew', 'Pew']], pitch: [['pew', 'Pew']] };
 const CK = { pews: 0 };
+function firstGo() { // straight from the voice setup into playing
+  showMenu(); if (!store.get('taught', false) && !NET.pending) launch('coast');
+}
 function showCheck() {
   phase = 'check'; showHud(false); hideOverlays();
   $('check').hidden = false;
