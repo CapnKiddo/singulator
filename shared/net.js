@@ -22,7 +22,7 @@ let lib = null;
 function loadLib() {
   return lib || (lib = new Promise((ok, no) => { if (window.Peer) return ok(); const s = document.createElement('script'); s.src = '/vendor/peerjs.min.js'; s.onload = ok; s.onerror = () => { lib = null; no(new Error('offline')); }; document.head.append(s); }));
 }
-const RELAY = 'https://singulator-relay.ACCOUNT.workers.dev/'; // our own small Cloudflare Worker (relay/worker.js in the project files)
+const RELAY = 'https://singulator-relay.singulator.workers.dev/'; // our own small Cloudflare Worker (relay/worker.js in the project files)
 const STUN = [{ urls: 'stun:stun.l.google.com:19302' }]; let ice = null, iceAt = 0;
 async function getIce() { // a pass for the backup connection, for phones that can't reach each other directly. Without it rooms still work wherever a direct connection does
   if (ice && performance.now() - iceAt < 3600e3) return; const stop = new AbortController(), t = setTimeout(() => stop.abort(), 5000);
