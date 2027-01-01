@@ -71,8 +71,10 @@ function micTick(now, silent) { // call with every slice of sound. Exact zeros m
   if (!zeroAt) zeroAt = now; else if (zeroAt > 0 && now - zeroAt > 4000) { zeroAt = -1; notice('mute', `Your microphone is on, but it’s completely silent. Check that it isn’t muted${ANDROID ? ' in your phone’s quick settings' : ' on your headset or computer'}.`, [['Try again', () => { shut(); if (H.micLost) H.micLost(); }], [`Use ${H.hand}`, H.byHand], ['Dismiss']]); }
 }
 function micStalled(now) { if (now - wokeAt > 1000) { wokeAt = now; wake(); } }
+const EMBED = /Instagram|FBAN|FBAV|FB_IAB|musical_ly|BytedanceWebview|TikTok|Snapchat|Twitter|LinkedInApp|Pinterest|; wv\)/.test(UA); // a link opened inside another app: no address bar, and often no microphone
 function micError(e) {
   const n = e && e.name, by = H.hand ? `, or play with ${H.hand}` : '';
+  if (EMBED && ['NoMicSupport', 'TypeError', 'NotAllowedError', 'SecurityError', 'PermissionDeniedError'].includes(n)) return `The browser inside this app is blocking the microphone. Open singulator.co in ${IOS ? 'Safari' : 'Chrome'} instead: look for “Open in ${IOS ? 'Safari' : 'Chrome'}” or “Open in browser” in this app’s menu${by}.`;
   if (n === 'NoMicSupport' || n === 'TypeError') return `This browser can’t use the microphone. Open singulator.co in ${IOS ? 'Safari' : 'Chrome'} to play with your voice${by}.`;
   if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') return (ANDROID && inApp() ? 'The microphone is blocked. Press and hold the Singulator icon on your home screen, tap Site settings, and allow the microphone. If it’s already allowed there, allow it for Chrome in your phone’s Settings too'
     : ANDROID ? 'The microphone is blocked. Tap the icon beside the web address, then Permissions, and allow the microphone. If it’s already allowed there, allow it for your browser in your phone’s Settings too'
