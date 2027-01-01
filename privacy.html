@@ -42,7 +42,7 @@ a{color:#6fd3ff}
     <li><strong>A random number</strong>, new each time you open the game, so you get your place back if your connection drops.</li>
   </ul>
   <p><strong>No sound is ever sent.</strong> There is no voice chat or text chat, and you can’t send messages. We don’t receive or keep any of this, and it is gone when the room closes.</p>
-  <p>Devices that connect to each other can see each other’s internet (IP) address, as with any direct connection, so share your code only with people you trust. To introduce the devices, the game uses the public PeerJS service and Google’s connection (STUN) servers, which see your IP address and, in PeerJS’s case, the room code. If a direct connection isn’t possible, the game data may pass, encrypted, through a PeerJS relay server. If you never open a room, none of these services are contacted.</p>
+  <p>Devices that connect to each other can see each other’s internet (IP) address, as with any direct connection, so share your code only with people you trust. To introduce the devices, the game uses the public PeerJS service and Cloudflare’s connection service (or Google’s, if Cloudflare doesn’t answer), which see your IP address and, in PeerJS’s case, the room code. If a direct connection isn’t possible, the game data passes, encrypted, through a Cloudflare relay server. If you never open a room, none of these services are contacted.</p>
 
   <h2 id="names">Name rules</h2>
   <p>Other people in your room see your player name. When you save a name, you agree to these rules: no rude, hateful, sexual or threatening names, no pretending to be someone else, and no personal details such as a full name, address or phone number. The game blocks many bad words, but no filter catches everything.</p>
