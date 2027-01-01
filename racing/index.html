@@ -10,8 +10,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="/shared/fonts.css?v=20">
-<link rel="stylesheet" href="/shared/ui.css?v=20">
+<link rel="stylesheet" href="/shared/fonts.css?v=21">
+<link rel="stylesheet" href="/shared/ui.css?v=21">
 <style>
 :root{--deep:20,12,30;--accent:#ff6a3d;--on:#1e0904}
 .run,.badge{background:rgba(62,40,78,.9)}.run.daily{background:#8a3a14}
@@ -33,7 +33,7 @@
 @media (min-width:761px) and (min-height:521px){#coach{left:var(--sl);translate:0 0;bottom:var(--sb);align-items:flex-start;text-align:left}}
 #toast{top:27%}#toast2{top:calc(27% + 52px)}
 #pitch{width:min(480px,calc(100vw - 460px))}
-.tb.nitro{color:var(--gold)}
+.tb.nitro{color:var(--gold)}.tb.fire.lock{background:#ffe3df;color:#b3121f}#fire.lock{opacity:1;background:#ff4a4a;color:#fff}
 #order{display:flex;flex-direction:column;gap:3px;margin:0;padding:0;list-style:none}
 #order li{display:flex;gap:12px;align-items:center;padding:6px 14px;border-radius:10px;font-weight:600;font-size:17px}
 #order li.me{background:var(--accent);color:var(--on)}
@@ -115,7 +115,8 @@
         <tr><td>“aah”</td><td>Straight ahead at cruising speed. Louder is faster, softer is slower, and you coast while you breathe.</td></tr>
         <tr><td>“Shhhh”</td><td>In a curve you drift, hold the corner and charge nitro. On a straight you brake.</td></tr>
         <tr><td>Vibrato</td><td>Wobble your note to fire a full nitro tank.</td></tr>
-        <tr><td>“Pew!”</td><td>Short, sharp syllables spin out the rival ahead. “Pa,” “ta,” and “pow” work too.</td></tr>
+        <tr><td>“Pew!”</td><td>Short, sharp syllables fire straight up the road. Line up behind a rival to spin them out. “Pa,” “ta,” and “pow” work too.</td></tr>
+        <tr><td>Heat seeker</td><td>Drive over the red target to load one. Your next pew locks on to the rival ahead.</td></tr>
         <tr><td>Notes</td><td>Drive through the floating ♪ to fill your nitro. Blue arrows on the road give a free boost.</td></tr>
       </table>
       <div class="mode">
@@ -225,12 +226,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=20"></script>
-<script src="/vendor/three.min.js?v=20"></script>
-<script src="/shared/gfx.js?v=20"></script>
-<script src="/shared/ui.js?v=20"></script>
-<script src="/shared/player.js?v=20"></script>
-<script src="/shared/net.js?v=20"></script>
+<script src="/shared/safe.js?v=21"></script>
+<script src="/vendor/three.min.js?v=21"></script>
+<script src="/shared/gfx.js?v=21"></script>
+<script src="/shared/ui.js?v=21"></script>
+<script src="/shared/player.js?v=21"></script>
+<script src="/shared/net.js?v=21"></script>
 <script>
 (() => {
 'use strict';
@@ -551,7 +552,7 @@ const spot = () => ({ pos: new THREE.Vector3(), t: new THREE.Vector3(), r: new T
 
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t; };
 let padTex = null, padMat = null; const cc = [0xff6a3d, 0xffd84d, 0x6fd3ff, 0xffffff, 0x7ee08a, 0xff6bd6].map(h => new THREE.Color(h));
-let world = null, notes = [], pads = [], signs = null, flakes = null, themeNow = null, defNow = null;
+let world = null, notes = [], pads = [], seekers = [], signs = null, flakes = null, themeNow = null, defNow = null;
 const lam = (color, o) => new THREE.MeshLambertMaterial({ color, ...o });
 const flat = (color, o) => new THREE.MeshPhongMaterial({ color, shininess: 0, flatShading: true, ...o });
 
@@ -743,10 +744,14 @@ function trackDress(def, th, rand) { // road, kerbs, barriers, gantry, stands, p
   const pt = X.srgb(canvasTex(128, 256, (c, w, h) => { c.strokeStyle = '#7ff0ff'; c.lineWidth = 20; c.lineJoin = 'miter'; for (let y = 10; y < h; y += 64) { c.beginPath(); c.moveTo(14, y + 46); c.lineTo(64, y + 8); c.lineTo(114, y + 46); c.stroke(); } })); pt.wrapT = THREE.RepeatWrapping; padTex = pt;
   padMat = new THREE.MeshBasicMaterial({ map: pt, color: new THREE.Color(2.6, 2.6, 2.6), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
 }
+const seekTex = () => X.srgb(canvasTex(128, 128, c => { // a red gun sight
+  for (const [col, w] of [['#3a0008', 20], ['#ff3b3b', 11]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(64, 64, 38, 0, 7); c.stroke(); c.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(64 + x * 24, 64 + y * 24); c.lineTo(64 + x * 54, 64 + y * 54); } c.stroke(); }
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(64, 64, 8, 0, 7); c.fill();
+}));
 function loadTrack(def) {
   if (defNow && (defNow.key || defNow.id) === (def.key || def.id)) { TR = buildPath(def); return; }
   if (world) { scene.remove(world); world.traverse(o => { if (o.geometry) o.geometry.dispose(); const m = o.material; if (m) { if (m.map && m.map !== SPARK) m.map.dispose(); m.dispose(); } }); }
-  defNow = def; TR = buildPath(def); world = new THREE.Group(); scene.add(world); flakes = null; notes = []; pads = []; notesShown = null;
+  defNow = def; TR = buildPath(def); world = new THREE.Group(); scene.add(world); flakes = null; notes = []; pads = []; seekers = []; notesShown = null;
   const th = themeNow = THEMES[def.theme], rand = seeded(hashStr(def.key || def.id));
   floats = []; waterM = null; X.setSky(th); if (def.theme === 'city') X.lightFrom(0.5, 0.9, 0.55); else X.lightFrom(th.sun[0], Math.max(0.5, th.sun[1]), th.sun[2]);
   if (def.theme === 'city') landAt = () => -0.6; else buildLand(def, th);
@@ -756,6 +761,9 @@ function loadTrack(def) {
     const s = calm(f), d = [-4, 4, 0, -3][i], o = at(s, d, spot()), m = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 9), padMat); m.rotation.x = -Math.PI / 2;
     const h = new THREE.Group(); h.add(m); h.position.copy(o.pos); h.position.y += 0.1; h.rotation.y = Math.atan2(-o.t.x, -o.t.z); h.rotation.x = 0; m.rotation.x += Math.asin(o.t.y); world.add(h); pads.push({ s, d });
   });
+  // heat seekers: two a lap, away from the boost pads
+  const sm = new THREE.SpriteMaterial({ map: seekTex(), fog: false, color: new THREE.Color(1.9, 1.9, 1.9) });
+  [0.27, 0.78].forEach((f, i) => { const s = calm(f), d = [3.5, -3.5][i], o = at(s, d, spot()), m = new THREE.Sprite(sm); m.scale.set(3, 3, 1); m.position.copy(o.pos); m.position.y += 1.7; world.add(m); seekers.push({ s: mod(s, TR.L), d, m, off: 0, y: m.position.y }); });
   const nt = canvasTex(128, 128, (c) => { c.scale(2, 2); c.fillStyle = '#ffd84d'; c.strokeStyle = '#6a3d00'; c.lineWidth = 5; c.font = '700 60px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.strokeText('♪', 32, 34); c.fillText('♪', 32, 34); });
   const nm = new THREE.SpriteMaterial({ map: X.srgb(nt), fog: false, color: new THREE.Color(1.35, 1.25, 1) });
   const groups = Math.floor(TR.L / 95);
@@ -950,19 +958,27 @@ function useNitro() {
   at(player.prog, player.d, sp); burst(sp.pos.clone().addScaledVector(sp.t, -2), 0xffd84d, 30, 14);
 }
 let shots = [];
-const shotGeo = new THREE.TorusGeometry(0.9, 0.16, 8, 20);
+const shotGeo = new THREE.TorusGeometry(0.9, 0.16, 8, 20), SHOT_W = 1.9; // how far off centre a shot still hits: about a car's width
+function addShot(c, tgt, show) { const m = new THREE.Mesh(shotGeo, new THREE.MeshBasicMaterial({ color: X.hdr(tgt ? 0xff3030 : 0xff6bd6, 4), fog: false })); scene.add(m); shots.push({ m, prog: c.prog + 3, d: c.d, v: c.v + 75, t: 0, tgt, show }); }
+// A plain pew flies straight up the road. Only a heat seeker locks on, to the next rival ahead
+function seekTarget() { let t = null; for (const r of others()) { const g = r.prog - player.prog; if (g > 0 && g < 110 && !r.fin && r.mesh.visible && (!t || r.prog < t.prog)) t = r; } return t; }
 function fire(now) {
   if (phase !== 'race' || G.count > 0 || now - G.lastFire < 900 || player.spin > 0 || player.fin) return;
   G.lastFire = now; G.shots++; sfx.pew();
-  let tgt = null; for (const r of others()) { const g = r.prog - player.prog; if (g > 0 && g < 110 && (!tgt || r.prog < tgt.prog)) tgt = r; } // aims itself at the next rival up the road
-  const m = new THREE.Mesh(shotGeo, new THREE.MeshBasicMaterial({ color: X.hdr(0xff6bd6, 4), fog: false })); scene.add(m); shots.push({ m, prog: player.prog + 3, d: player.d, v: player.v + 75, t: 0, tgt });
+  const tgt = G.seek ? seekTarget() : null; if (tgt) G.seek = false; // with nobody in range it stays loaded
+  addShot(player, tgt, false);
   if (run.net) NET.event({ k: 'pew', to: tgt ? tgt.id : 0 });
+}
+const seekMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: seekTex(), fog: false, depthTest: false, transparent: true, color: new THREE.Color(1.9, 1.9, 1.9) })); seekMark.visible = false; seekMark.renderOrder = 9; scene.add(seekMark);
+function showLock() { // the sight sits on the car your heat seeker would go for
+  const t = G.seek && !player.fin ? seekTarget() : null; seekMark.visible = !!t; if (!t) return;
+  at(t.prog, t.d, sp); seekMark.position.copy(sp.pos); seekMark.position.y += 1; seekMark.scale.setScalar(2.8 + (t.prog - player.prog) * 0.035);
 }
 function updateShots(dt) {
   shots = shots.filter(s => {
     s.t += dt; s.prog += s.v * dt; if (s.tgt) s.d += clamp(s.tgt.d - s.d, -26 * dt, 26 * dt);
     at(s.prog, s.d, sp); s.m.position.copy(sp.pos); s.m.position.y += 1; s.m.rotation.y = Math.atan2(-sp.t.x, -sp.t.z); s.m.scale.setScalar(1 + s.t * 0.9);
-    let hit = false; if (!s.show) for (const r of others()) if (r.spin <= 0 && !r.fin && Math.abs(r.prog - s.prog) < s.v * dt + 2.5 && Math.abs(r.d - s.d) < 2.8) { hit = true; if (r.remote) NET.event({ k: 'hit', to: r.id }); else { r.spin = 1.3; r.v *= 0.45; G.hits++; toast2(`Pew! ${r.name} spins out`, 'var(--accent)'); } burst(sp.pos, 0xff6bd6, 40, 16); break; }
+    let hit = false; if (!s.show) for (const r of others()) if (r.spin <= 0 && !r.fin && Math.abs(r.prog - s.prog) < s.v * dt + 2.5 && Math.abs(r.d - s.d) < SHOT_W) { hit = true; if (r.remote) NET.event({ k: 'hit', to: r.id }); else { r.spin = 1.3; r.v *= 0.45; G.hits++; toast2(`Pew! ${r.name} spins out`, 'var(--accent)'); } burst(sp.pos, 0xff6bd6, 40, 16); break; }
     if (hit || s.t > 1.6) { scene.remove(s.m); s.m.material.dispose(); return false; } return true;
   });
 }
@@ -1025,6 +1041,11 @@ function pickups(now) {
     if (!n.off && g < 3 && Math.abs(n.d - player.d) < 2.1) { n.off = now; G.notes++; G.nitro = Math.min(1, G.nitro + 0.075); burst(n.m.position, 0xffd84d, 8, 7); }
     n.m.position.y = n.y + Math.sin(now / 260 + n.s) * 0.25;
   }
+  for (const q of seekers) {
+    if (q.off && now - q.off > 9000) q.off = 0;
+    let g = Math.abs(q.s - s); g = Math.min(g, TR.L - g); q.m.visible = !q.off && g < 220; q.m.position.y = q.y + Math.sin(now / 300) * 0.25;
+    if (!q.off && !G.seek && !player.fin && g < 3 && Math.abs(q.d - player.d) < 2.4) { q.off = now; G.seek = true; burst(q.m.position, 0xff3030, 24, 10); toast2('Heat seeker! Next pew locks on', 'var(--bad)'); }
+  }
   for (const q of pads) { let g = Math.abs(q.s - s); g = Math.min(g, TR.L - g); if (g < 5 && Math.abs(q.d - player.d) < 2.9 && now - G.lastPad > 900) { G.lastPad = now; G.boost = Math.max(G.boost, 0.9); toast2('Boost', 'var(--cool)'); if (!CALM) fovKick = 8; } }
 }
 function placeCar(c, dt) {
@@ -1045,7 +1066,7 @@ function raceTick(dt, now) {
     if (G.count <= 0) { if (C.gas) { G.boost = 1.1; toast('Rocket start!', 'var(--gold)'); } else toast('GO!', 'var(--good)'); if (!CALM) fovKick = 8; }
     return;
   }
-  raceClock(dt, now); drivePlayer(dt, now); driveRivals(dt); contact(now); pickups(now); updateShots(dt);
+  raceClock(dt, now); drivePlayer(dt, now); driveRivals(dt); contact(now); pickups(now); updateShots(dt); showLock();
   const lap = Math.floor(player.prog / TR.L);
   if (lap > G.lap && !player.fin) { G.lap = lap; const lt = G.t - G.lapAt; G.lapAt = G.t; G.bestLap = Math.min(G.bestLap, lt); if (lap < LAPS) toast(lap === LAPS - 1 ? 'Final lap!' : `Lap ${lap + 1}`, 'var(--ink)'); }
   crossLine();
@@ -1065,7 +1086,7 @@ const LESSONS = [
   { mic: () => S.steer === 'vowel' ? 'Sing “aaah” to hit the gas. Louder is faster.' : 'Hum to hit the gas. Louder is faster.', kb: 'Hold ↑ for gas', touch: 'You accelerate by yourself', done: () => player.v > 30 },
   { mic: () => S.steer === 'vowel' ? 'In corners, sing what the yellow sign says: “ooo” left, “eee” right.' : 'In corners, sing higher to turn right and lower to turn left.', kb: '← → steer through the corners', touch: '◀ ▶ steer through the corners', done: () => G.turned > 1.2 },
   { mic: () => 'Go “shhh” in a corner to drift. It charges your nitro.', kb: 'Hold Shift in a corner to drift. It charges your nitro.', touch: 'Hold Drift in a corner. It charges your nitro.', done: () => G.drifts > 0 },
-  { mic: () => 'Say “pew!” to spin out the car ahead.', kb: 'Press Space to spin out the car ahead', touch: 'Tap Pew to spin out the car ahead', done: () => G.shots > 0 },
+  { mic: () => 'Line up behind a car and say “pew!” to spin it out.', kb: 'Line up behind a car and press Space to spin it out', touch: 'Line up behind a car and tap Pew to spin it out', done: () => G.shots > 0 },
   { mic: () => 'Nitro is full! Wobble your note to use it.', kb: 'Nitro is full! Press N.', touch: 'Nitro is full! Tap Nitro.', when: () => G.nitro >= 1, done: () => G.nitros > 0 }
 ];
 function coach(txt, step) { $('coach').hidden = !txt; if (txt) { $('coachTxt').textContent = txt; $('coachStep').textContent = step; } }
@@ -1121,6 +1142,7 @@ function hud() {
   UI.put($('kmh'), Math.round(player.v * 4.4)); $('nitroFill').style.transform = `scaleX(${G.nitro.toFixed(3)})`; $('dial').setAttribute('stroke-dasharray', `${clamp(player.v / V_NITRO * 100, 0, 100).toFixed(1)} 200`); $('nitro').classList.toggle('ready', G.nitro >= 1);
   UI.put($('nitroLbl'), G.boost > 0 ? 'boosting!' : G.nitro >= 1 ? S.mode === 'mic' ? 'full: wobble!' : IS_TOUCH ? 'full: tap Nitro' : 'full: press N' : 'nitro');
   $('brake').classList.toggle('on', !!C.brake); $('roll').classList.toggle('on', G.boost > 0 || G.nitro >= 1); $('fire').classList.toggle('on', performance.now() - G.lastFire < 250);
+  const tb = document.querySelector('.tb.fire'); $('fire').classList.toggle('lock', !!G.seek); tb.classList.toggle('lock', !!G.seek); UI.put($('fire'), G.seek ? 'pew locks on' : 'pew fire'); UI.put(tb, G.seek ? 'Lock' : 'Pew');
   if (S.mode === 'mic') {
     const r = (S.steer === 'vowel' ? blendRef() : S.refDb) + S.lvAdj, b = holdBand() / S.volSens, lo = r + S.soft / S.volSens - 4, hi = r + (gasFull() + 2) / S.volSens, f = v => clamp((v - lo) / (hi - lo), 0, 1);
     $('volFill').style.height = f(A.dbS) * 100 + '%'; $('volRef').style.bottom = f(r) * 100 + '%';
@@ -1479,7 +1501,7 @@ function trackPic(def) {
   const d = t.p.filter((_, i) => i % 3 === 0).map((p, i) => `${i ? 'L' : 'M'}${((p.x - x0 - w / 2) * k + 100).toFixed(1)} ${((p.z - z0 - h / 2) * k + 36).toFixed(1)}`).join('') + 'Z';
   return `<i style="background:linear-gradient(${th.css.join(',')})"><svg viewBox="0 0 200 72" preserveAspectRatio="xMidYMid meet" style="padding:9px 0"><path d="${d}" fill="none" stroke="#17121f" stroke-width="7" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></i>`;
 }
-function clearShots() { shots.forEach(s => scene.remove(s.m)); shots = []; }
+function clearShots() { shots.forEach(s => scene.remove(s.m)); shots = []; seekMark.visible = false; }
 function attract() { // cars cruise behind the menus
   const L = LAPS * TR.L * 4; cars.forEach((c, i) => { c.fin = 0; c.spin = 0; c.prog = L + 40 - i * 9; c.d = (i % 2 ? 1 : -1) * 3.2; c.v = 34; c.turn = 0; c.yawOff = 0; });
 }
@@ -1515,10 +1537,10 @@ function startRace(id, net) {
   hideOverlays(); clearTrail(); clearShots(); coach(null);
   const def = net && id === 'daily' ? dailyTrack(net.day) : allTracks().find(t => t.id === id) || TRACKS[0]; if (!net && cars.some(c => c.net || c.remote || !c.mesh.visible || c.human)) soloGrid(); loadTrack(def); refreshSigns();
   run = { id, def, key: def.key || def.id, net, teach: !net && !store.get('taught', false), lesson: 0, lt: 0, place: 0 };
-  Object.assign(G, { goAt: 0, hold: !!net, t: 0, count: 3.6, lap: 0, lapAt: 0, bestLap: 1e9, place: 6, nitro: 0, boost: 0, notes: 0, shots: 0, hits: 0, drifts: 0, nitros: 0, crashes: 0, turned: 0, driftT: 0, driftSaid: false, lastFire: -1e9, lastWall: -1e9, lastBump: -1e9, lastPad: -1e9 });
+  Object.assign(G, { goAt: 0, hold: !!net, t: 0, count: 3.6, lap: 0, lapAt: 0, bestLap: 1e9, place: 6, nitro: 0, boost: 0, notes: 0, seek: false, shots: 0, hits: 0, drifts: 0, nitros: 0, crashes: 0, turned: 0, driftT: 0, driftSaid: false, lastFire: -1e9, lastWall: -1e9, lastBump: -1e9, lastPad: -1e9 });
   const base = [0, 46, 48.5, 51][def.diff];
   rivals.forEach((r, i) => { r.prog = -6 - i * 7; r.d = i % 2 ? 3.4 : -3.4; r.lane = [-4, 3.5, 0, 5, -2][i]; r.v = 0; r.spin = 0; r.fin = 0; r.turn = 0; r.skill = base + (4 - i) * 0.95 + (Math.random() - 0.5); });
-  Object.assign(player, { prog: -6 - 5 * 7, d: 3.4, v: 0, turn: 0, yawOff: 0, spin: 0, fin: 0 }); notes.forEach(n => { n.off = 0; });
+  Object.assign(player, { prog: -6 - 5 * 7, d: 3.4, v: 0, turn: 0, yawOff: 0, spin: 0, fin: 0 }); [...notes, ...seekers].forEach(n => { n.off = 0; });
   if (net) netGrid(net);
   C.lastGas = -1e9; C.gas = false; C.turnInput = 0; camReady = false;
   $('count').textContent = ''; phase = 'race'; layoutStrip(); showHud(true); syncPause(); heroMix = 0; X.Q.boost = 0;
@@ -1661,7 +1683,7 @@ NET.init({
     if (!run || !run.net || (phase !== 'race' && phase !== 'results')) return;
     if (e.k === 'hit') { const c = carOf(e.to); if (c && !c.remote) spunBy(c, from); }
     else if (e.k === 'spun') { const c = carOf(e.id); if (e.to === NET.id && c) { G.hits++; toast2(`Pew! ${c.name} spins out`, 'var(--accent)'); } }
-    else if (e.k === 'pew') { const c = carOf(from), g = carOf(e.to); if (!c || shots.length > 20) return; const m = new THREE.Mesh(shotGeo, new THREE.MeshBasicMaterial({ color: X.hdr(0xff6bd6, 4), fog: false })); scene.add(m); shots.push({ m, prog: c.prog + 3, d: c.d, v: c.v + 75, t: 0, tgt: g !== c ? g : null, show: true }); }
+    else if (e.k === 'pew') { const c = carOf(from), g = carOf(e.to); if (!c || shots.length > 20) return; addShot(c, g && g !== c ? g : null, true); }
   },
   left(id) { if (!run || !run.net) return; const c = carOf(id); if (!c || c.me) return; cars = cars.filter(q => q !== c); c.mesh.visible = false; if (phase === 'race') toast2(`${c.name} left the race`, 'var(--cool)'); },
   closed(inGame) { // the host is gone: finish against the computer cars
@@ -1705,7 +1727,7 @@ function frame(now) {
   X.tick(now); X.watch(now, phase !== 'pause' && !UI.busy, resize);
   step(dt, now); X.render(camera);
 }
-window.__rs = { S, A, C, G, EV, TEST, CAL, player, rivals, keys, TRACKS, dailyTrack, buildPath, startRace, step, fire, useNitro, kAt, X, camera, render: () => X.render(camera), info: () => renderer.info.render, get TR() { return TR; }, get run() { return run; }, get cars() { return cars; }, get shots() { return shots; }, get phase() { return phase; }, manual: false };
+window.__rs = { S, A, C, G, EV, TEST, CAL, player, rivals, keys, TRACKS, dailyTrack, buildPath, startRace, step, fire, useNitro, kAt, X, camera, render: () => X.render(camera), info: () => renderer.info.render, get TR() { return TR; }, get run() { return run; }, get cars() { return cars; }, get shots() { return shots; }, get seekers() { return seekers; }, get pads() { return pads; }, seekMark, get phase() { return phase; }, manual: false };
 applyPaint(store.get('paint', 'ember')); loadTrack(TRACKS[0]); attract();
 if (NET.pending) { const p = document.createElement('p'); p.className = 'tip warn'; p.textContent = 'A friend invited you to a race. Choose how you’ll drive, and you’ll join their room next.'; $('micErr').before(p); }
 SAFE.graphics($('gl'));
