@@ -17,8 +17,8 @@
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="stylesheet" href="/shared/fonts.css?v=29">
-<link rel="stylesheet" href="/shared/ui.css?v=29">
+<link rel="stylesheet" href="/shared/fonts.css?v=30">
+<link rel="stylesheet" href="/shared/ui.css?v=30">
 <style>
 #sing{left:50%;bottom:calc(48px + var(--sb));translate:-50% 0;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:calc(100vw - 32px);text-align:center;font-weight:700;font-size:26px;line-height:1.25}
 #sing .lbl{color:var(--gold);font-size:19px}#sing .lbl.go{color:var(--good)}#singLine{opacity:.95}#singLine i{font-style:normal}#singLine .ok{color:var(--good)}#singLine .no{color:var(--bad)}#singLine .on{color:var(--gold)}
@@ -164,7 +164,7 @@
     <p class="tip" id="iosTip" hidden style="padding:0 var(--sr) 0 var(--sl)">To install on iPhone: in Safari, tap the Share button, then “Add to Home Screen”.</p>
     <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="fly">Fly</button><button class="tab" data-tab="songs" data-song>Songs</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="badges">Badges <span id="badgeCount"></span></button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
     <section class="pane" id="pane-fly"><div class="rail"><div class="in" id="dailyList"></div><div class="in" id="freeList"></div><button class="run" id="mFriends"><i id="friendsPic"></i><b>Fly with friends</b><span class="diff">Each on their own phone</span><div class="meta"><span>2 to 6 players</span></div></button><button class="run" id="mParty"><i id="partyPic"></i><b>Party mode</b><span class="diff">Pass the phone, top score wins</span><div class="meta"><span>2 or more players</span></div></button></div></section>
-    <section class="pane" id="pane-songs" data-song hidden><p class="tip">Listen to a line, then sing it back. Your note sets the height, and the plane steers itself. Any octave works.</p><div class="rail" id="songList"></div></section>
+    <section class="pane" id="pane-songs" data-song hidden><p class="tip">Listen to a line, then sing it back. Your note sets the height, and the plane steers itself. Any octave works, and “ooo” and “eee” don’t turn the plane here.</p><div class="rail" id="songList"></div></section>
     <section class="pane" id="pane-paint" hidden><p class="tip">Earn stars in any flight to unlock new paint.</p><div class="paints" id="paintList"></div></section>
     <section class="pane" id="pane-badges" hidden><div class="rail" id="badgeList"></div></section>
     <section class="pane" id="pane-voice" hidden><h2 id="menuSteer" style="margin-left:var(--sl)"></h2><p class="tip" id="voiceTip"></p><div class="btns"><button class="go small" id="mVoice" hidden>Fly with your voice</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button><button class="go alt small" id="mSwitch"></button><button class="go alt small" id="mSet">Settings</button></div></section>
@@ -222,12 +222,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=29"></script>
-<script src="/vendor/three.min.js?v=29"></script>
-<script src="/shared/gfx.js?v=29"></script>
-<script src="/shared/ui.js?v=29"></script>
-<script src="/shared/player.js?v=29"></script>
-<script src="/shared/net.js?v=29"></script>
+<script src="/shared/safe.js?v=30"></script>
+<script src="/vendor/three.min.js?v=30"></script>
+<script src="/shared/gfx.js?v=30"></script>
+<script src="/shared/ui.js?v=30"></script>
+<script src="/shared/player.js?v=30"></script>
+<script src="/shared/net.js?v=30"></script>
 <script>
 (() => {
 'use strict';
@@ -274,9 +274,9 @@ let phase = 'intro'; // intro | calib | menu | fly | pause | results
 
 /* ---------------- songs (public domain) ---------------- */
 // OFF for players since site version 25: the songs need real testing first. Everything that belongs to them (the tab,
-// the party courses, the badge) hangs on this one switch. To try them: /flight/?songs=1
+// the party courses, the badge) hangs on this one switch. To try them: /flight/?songs=2 (was 1 for the old kind of song, which a saved copy could still show)
 // To bring them back: set SONGS_LIVE to true, and mention them again in the chooser's text.
-const SONGS_LIVE = false, SONGS_ON = SONGS_LIVE || new URLSearchParams(location.search).get('songs') === '1';
+const SONGS_LIVE = false, SONGS_ON = SONGS_LIVE || new URLSearchParams(location.search).get('songs') === '2';
 // notes: [semitones above tonic, beats]; lines: how many notes you hear, then sing back, at a time; words: one syllable a note (~ carries on)
 const ALL_SONGS = [
   { id: 'auld', name: 'Auld Lang Syne', tag: '🎆 New Year', diff: 2, weave: 0.26, sky: 'night', festive: true, lines: [8, 6, 8, 6], words: 'Should auld ac-quaint-ance be for-got, and nev-er brought to mind? Should auld ac-quaint-ance be for-got, and days of auld lang syne', notes: [[-5,1],[0,1.5],[0,0.5],[0,1],[4,1],[2,1.5],[0,0.5],[2,1],[4,1],[0,1.5],[0,0.5],[4,1],[7,1],[9,3],[9,1],[7,1.5],[4,0.5],[4,1],[0,1],[2,1.5],[0,0.5],[2,1],[4,1],[0,1.5],[-3,0.5],[-3,1],[-5,1],[0,3]] },
@@ -785,7 +785,7 @@ function livePlane(dt, now) { // moving surfaces, scarf and wingtip vapour
   flaps.al.rotation.x += (P.turn * 0.45 - flaps.al.rotation.x) * e; flaps.ar.rotation.x += (-P.turn * 0.45 - flaps.ar.rotation.x) * e; flaps.el.rotation.x += (-climb * 0.5 - flaps.el.rotation.x) * e; flaps.ru.rotation.y += (P.turn * 0.4 - flaps.ru.rotation.y) * e;
   const a = flaps.scarf.geometry.attributes.position, b = flaps.scarf.userData.p; for (let i = 0; i < a.count; i++) { const z = b[i * 3 + 2]; a.array[i * 3] = b[i * 3] + Math.sin(now / 90 - z * 4) * z * 0.14 + P.turn * z * z * 0.12; a.array[i * 3 + 1] = Math.sin(now / 70 - z * 5) * z * 0.12 + z * 0.1; } a.needsUpdate = true;
   plane.updateMatrixWorld(); const g = clamp(Math.abs(P.turn) * 0.9 + Math.abs(P.vy) / 40 - 0.25 + (P.rollT >= 0 ? 1 : 0), 0, 1) * (phase === 'fly' ? 1 : 0.5);
-  for (const r of tipTrails) { r.push(tipV.set(r.x, 0.24, -0.1).applyMatrix4(plane.matrixWorld), WHITE, g * 0.55, 0.11, now / 1000); r.update(camera, now / 1000); }
+  for (const r of tipTrails) { r.push(tipV.set(r.x, 0.24, -0.1).applyMatrix4(plane.matrixWorld), WHITE, run && run.type === 'song' ? 0 : g * 0.55, 0.11, now / 1000); r.update(camera, now / 1000); }
 }
 const shadow = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshBasicMaterial({ map: X.spriteTex, color: 0x04101f, transparent: true, opacity: 0.3, depthWrite: false }));
 shadow.rotation.x = -Math.PI / 2; shadow.renderOrder = 2; scene.add(shadow);
@@ -818,7 +818,7 @@ function updateTrail(now) {
   if (phase === 'fly' && S.mode === 'mic' && now - A.lastVoiced < 120) {
     if (S.steer === 'vowel' && A.w) { tc.setRGB(0, 0, 0); for (const k of ['ooo', 'aah', 'eee']) tc.r += TRAIL_COL[k].r * (A.w[k] || 0), tc.g += TRAIL_COL[k].g * (A.w[k] || 0), tc.b += TRAIL_COL[k].b * (A.w[k] || 0); }
     else tc.setHSL((1.08 + clamp(P.turn || 0, -1, 1) * 0.25) % 1, 0.9, 0.62);
-    const k = clamp((A.dbS - S.floorDb) / Math.max(6, (S.refDb || -30) - S.floorDb), 0.25, 1.3);
+    const k = clamp((A.dbS - S.floorDb) / Math.max(6, (S.refDb || -30) - S.floorDb), 0.25, 1.3) * (run && run.type === 'song' ? 0.1 : 1); // the camera sits in the trail of a song, where full brightness would blind you
     trailV.copy(P.pos).addScaledVector(fwdOf(P.yaw), -2.6); trailV.y -= 0.4;
     // on slow frames, fill the gap from the last point so the trail stays continuous
     const steps = trailLast && t - trailLast.t < 0.2 ? Math.min(6, Math.max(1, Math.round(trailLast.v.distanceTo(trailV) / 0.9))) : 1;
@@ -1145,7 +1145,7 @@ function fireworks(at) {
    the scoring run that much behind the sound (sg.t - sg.lag). */
 const BEAT = 0.62, STEP_M = 3, SONG_R = 6.5, TUNE_OK = 1.25; // seconds a beat, metres a semitone, ring size, semitones off that still count
 let songBars = [];
-const barGeo = (() => { const g = new THREE.CylinderGeometry(0.45, 0.45, 1, 8); g.rotateX(Math.PI / 2); return g; })();
+const barGeo = (() => { const g = new THREE.CylinderGeometry(0.8, 0.8, 1, 10); g.rotateX(Math.PI / 2); return g; })();
 function buildSong(song) {
   clearWorld();
   const ns = song.notes.map(n => n[0]), lo = Math.min(...ns), hi = Math.max(...ns), sy = song.words.split(' ').flatMap(w => w.split('-').map((x, i) => [x, i > 0]));
@@ -1161,10 +1161,10 @@ function buildSong(song) {
     sg.lines.push(L); t = L.end + 1.5 * BEAT; k += len;
   }
   sg.cues.sort((a, b) => a.t - b.t); sg.end = t;
-  // the flight path, one point every 0.05 s: slow while you listen, fast when it's your turn
-  sg.path = []; let v = 16; const p = P.pos.clone(), yaw0 = P.yaw; let d = 0;
+  // the flight path, one point every 0.05 s: close enough together that a line reads as one path; slower still while you listen
+  sg.path = []; let v = 8; const p = P.pos.clone(), yaw0 = P.yaw; let d = 0;
   for (let x = 0; x < t + 8; x += 0.05) {
-    const on = sg.lines.some(l => x > l.sing - 0.7 && x < l.end); v += ((on ? 42 : 16) - v) * 0.09;
+    const on = sg.lines.some(l => x > l.sing - 0.7 && x < l.end); v += ((on ? 24 : 8) - v) * 0.09;
     const yaw = yaw0 + song.weave * 0.8 * Math.sin(d / 130); sg.path.push({ x: p.x, z: p.z, yaw, v }); p.addScaledVector(fwdOf(yaw), v * 0.05); d += v * 0.05;
   }
   const at = (tm, y) => { const q = pathAt(sg, tm); return new THREE.Vector3(q.x, y, q.z); };
@@ -1174,7 +1174,7 @@ function buildSong(song) {
     n.bar = new THREE.Mesh(barGeo, new THREE.MeshBasicMaterial({ color: 0x4fc4ff, transparent: true, opacity: 0.55, fog: false })); n.bar.position.copy(a).lerp(b, 0.5); n.bar.scale.z = a.distanceTo(b); n.bar.lookAt(b); scene.add(n.bar); songBars.push(n.bar);
   }
   for (let i = 0; i < sg.path.length; i += 20) clearPath(sg.path[i].x, sg.notes[0].y, sg.path[i].z, true); clearRings(rings, true);
-  P.pos.y = run.camY = sg.notes[0].y; P.speed = 16;
+  P.pos.y = run.camY = sg.notes[0].y; P.speed = 8;
   if (!SFX.on) setTimeout(() => phase === 'fly' && toast2('Sound is off, so you can’t hear the tune. Turn it on in the pause menu.', 'var(--gold)'), 900);
 }
 function pathAt(sg, t) { const f = clamp(t / 0.05, 0, sg.path.length - 2), i = Math.floor(f), a = sg.path[i], b = sg.path[i + 1], k = f - i; return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, yaw: a.yaw + (b.yaw - a.yaw) * k, v: a.v }; }
@@ -1197,7 +1197,7 @@ function songTick(dt, now) {
   if (L && sg.t > L.end + 0.5) { songLearn(sg, L); sg.line++; }
   // fly: the note's height, plus how far off you are
   const q = pathAt(sg, w), near = cur || sg.notes[sg.notes.length - 1], heard = sg.t - sg.heardAt < 0.25, e = sg.err || 0;
-  const off = !mine ? 0 : !heard ? -SONG_R - 4 : Math.abs(e) <= TUNE_OK ? e * 2.5 : Math.sign(e) * (SONG_R + 3 + (Math.abs(e) - TUNE_OK) * 1.5);
+  const off = !mine ? 0 : !heard ? -SONG_R - 4 : Math.abs(e) <= TUNE_OK ? e * 2.5 : Math.sign(e) * (SONG_R + 2 + (Math.abs(e) - TUNE_OK) * 0.8);
   const y0 = P.pos.y; P.pos.y = Math.max(8, y0 + (near.y + off - y0) * (1 - Math.exp(-dt / (mine ? heard ? 0.07 : 0.3 : 0.5))));
   run.camY += (near.y - run.camY) * (1 - Math.exp(-dt / 0.45));
   const turn = clamp((P.yaw - q.yaw) / Math.max(dt, 0.001) * 0.9, -0.6, 0.6); P.turn += (turn - P.turn) * Math.min(1, dt * 4);
