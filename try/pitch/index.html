@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<!-- Trial of pitch training. Not linked from the site, and saves nothing. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0f22">
+<title>Pitch training · Singulator</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
+<link rel="stylesheet" href="/shared/fonts.css?v=29">
+<link rel="stylesheet" href="/shared/ui.css?v=29">
+<style>
+main{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;gap:14px;padding:var(--st) var(--sr) var(--sb) var(--sl);background:radial-gradient(120% 90% at 50% 38%,#1b2b5e,#0a0f22 72%)}
+header{width:100%;display:flex;justify-content:space-between;align-items:baseline;font-size:17px;font-weight:600}
+#wheel{width:100%;height:100%;max-width:520px;min-height:0;overflow:visible}
+#wheel .seg{fill:#2b3a70;transition:fill .15s}#wheel .seg.sharp{fill:#1a2449}#wheel .seg.want{fill:#9a6417}#wheel .seg.want.on{fill:#2f9c55}
+#wheel .nm{fill:#fff6ea;font:700 15px var(--display);text-anchor:middle;dominant-baseline:central}#wheel .nm.sharp{fill:#aab4d8;font-size:12px}
+#needle{fill:#fff6ea}#needle.ok{fill:var(--good)}#needle.off{opacity:.18}
+#bar{fill:none;stroke:var(--good);stroke-width:5;stroke-linecap:round}
+#big{fill:#fff6ea;font:700 64px var(--display);text-anchor:middle;dominant-baseline:central}
+#talk{min-height:96px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+#say{font-size:24px;font-weight:700;line-height:1.2;color:var(--ink)}#say.ok{color:var(--good)}#say.no{color:var(--gold)}
+#talk .btns{justify-content:center}
+.card{width:min(560px,100%);margin:auto;display:flex;flex-direction:column;gap:18px}.card h1{font-size:clamp(44px,11vw,76px)}
+.overlay{overflow:auto;background:rgba(10,15,34,.9)}
+#list{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}#list div{background:var(--fill);border-radius:12px;padding:8px 4px;text-align:center;font-size:14px;line-height:1.25;color:var(--dim)}#list b{display:block;font-size:22px;color:var(--ink)}#list .ok b{color:var(--good)}
+@media (orientation:landscape) and (max-height:560px){main{grid-template:auto 1fr/1fr 1fr;align-items:center}header{grid-column:1/3}#talk{align-self:center}}
+</style>
+</head>
+<body>
+<main>
+  <header><span>Pitch training</span><span id="count"></span></header>
+  <svg id="wheel" viewBox="-110 -110 220 220" role="img" aria-label="Note wheel"><g id="segs"></g><circle id="bar" r="62" transform="rotate(-90)" pathLength="1" stroke-dasharray="0 1"/><g id="turn"><path id="needle" class="off" d="M0-79L-7-66H7Z"/></g><text id="big"></text></svg>
+  <div id="talk"><p id="say" aria-live="polite"></p><div class="btns"><button class="go alt" id="hear">Play the note</button><button class="go alt" id="skip">Skip</button></div></div>
+</main>
+<div id="start" class="overlay"><div class="card">
+  <h1>Pitch <em>training</em></h1>
+  <p>You get a note. Sing it and hold it for a second. The wheel shows the note you’re singing, so you can slide to the right one. High or low voice, any octave counts.</p>
+  <div class="chips" id="set"><button class="chipBtn on" data-k="sharps" data-v="">A to G</button><button class="chipBtn" data-k="sharps" data-v="1">With sharps</button></div>
+  <div class="chips"><button class="chipBtn on" data-k="play" data-v="1">Play me each note</button><button class="chipBtn" data-k="play" data-v="">Just the name</button></div>
+  <div class="btns"><button class="go big" id="go">Start</button></div>
+  <p class="tip warn" id="err" hidden></p>
+  <p>Your voice never leaves your device.</p>
+</div></div>
+<div id="end" class="overlay" hidden><div class="card"><h2 id="endT"></h2><p id="endP"></p><div id="list"></div><div class="btns"><button class="go big" id="again">Go again</button><button class="go alt" id="change">Change notes</button></div></div></div>
+<script src="/shared/safe.js?v=29"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg', NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const ROUND = 10, HOLD = 1, OK = 50; // notes a round, seconds to hold, cents either side: nearer to this note than to any other
+const opt = { sharps: false, play: true }, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
+const pol = (r, d) => { const a = (d - 90) * Math.PI / 180; return [r * Math.cos(a), r * Math.sin(a)].map(v => v.toFixed(2)).join(' '); };
+const segs = NOTES.map((n, i) => {
+  const d = i * 30, p = document.createElementNS(NS, 'path'), t = document.createElementNS(NS, 'text'), sharp = n.length > 1;
+  p.setAttribute('d', `M${pol(82, d - 14)}A82 82 0 0 1 ${pol(82, d + 14)}L${pol(106, d + 14)}A106 106 0 0 0 ${pol(106, d - 14)}Z`); p.setAttribute('class', 'seg' + (sharp ? ' sharp' : ''));
+  const [x, y] = pol(94, d).split(' '); t.setAttribute('x', x); t.setAttribute('y', y); t.setAttribute('class', 'nm' + (sharp ? ' sharp' : '')); t.textContent = n; $('segs').append(p, t); return p;
+});
+let on = false, an = null, out = null, buf, sr, want = 0, held = 0, wins = [], list = [], bag = [], deafTill = 0, doneAt = 0, room = null, gateDb = -50, fresh = false, hushed = 0, startDb = 0, hist = [], lastV = -1e9, home = 190, angle = 0, last = 0, zero = 0, told = '';
+
+// YIN pitch detection, the same as in the games
+function yin(buf, sr, thresh) {
+  const tauMin = Math.floor(sr / 1100), tauMax = Math.floor(sr / 65), W = buf.length - tauMax, d = new Float32Array(tauMax + 1), c = new Float32Array(tauMax + 1);
+  for (let tau = 1; tau <= tauMax; tau++) { let s = 0; for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; s += x * x; } d[tau] = s; }
+  let run = 0, tau = -1; c[0] = 1; for (let t = 1; t <= tauMax; t++) { run += d[t]; c[t] = run ? d[t] * t / run : 1; }
+  for (let t = tauMin; t <= tauMax; t++) if (c[t] < thresh) { while (t + 1 <= tauMax && c[t + 1] < c[t]) t++; tau = t; break; }
+  if (tau < 0) return null;
+  let better = tau; if (tau > 1 && tau < tauMax) { const a = c[tau - 1], b = c[tau], g = c[tau + 1], den = a - 2 * b + g; if (den) better = tau + 0.5 * (a - g) / den; }
+  return { freq: sr / better, clarity: 1 - c[tau] };
+}
+function say(t, cls = '') { if (told === t + cls) return; told = t + cls; $('say').textContent = t; $('say').className = cls; }
+function playNote() { // near the singer's own voice. The game doesn't listen while it plays, or it would hear itself
+  const c = out, t = c.currentTime + 0.03, g = c.createGain(); let m = 69 + 12 * Math.log2(home / 440); m = Math.round((m - want) / 12) * 12 + want; while (m < 55) m += 12; // phone speakers play little below this
+  const f = 440 * 2 ** ((m - 69) / 12); g.connect(c.destination); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.03); g.gain.exponentialRampToValueAtTime(0.18, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+  for (const [k, a, type] of [[1, 1, 'triangle'], [2, 0.25, 'sine']]) { const o = c.createOscillator(), q = c.createGain(); o.type = type; o.frequency.value = f * k; q.gain.value = a; o.connect(q); q.connect(g); o.start(t); o.stop(t + 1.15); }
+  deafTill = performance.now() + 1350 + (c.outputLatency || 0) * 1000; held = 0; wins = []; hist = []; fresh = false; hushed = 0; startDb = null; say('Listen');
+}
+function next() {
+  if (list.length >= ROUND) return finish();
+  if (!bag.length) { bag = NOTES.map((n, i) => i).filter(i => opt.sharps || NOTES[i].length === 1).sort(() => Math.random() - 0.5); if (bag[bag.length - 1] === want) bag.reverse(); }
+  want = bag.pop(); held = 0; wins = []; hist = []; fresh = false; hushed = 0; startDb = null; doneAt = 0; $('big').textContent = NOTES[want]; $('count').textContent = `${list.length + 1} of ${ROUND}`; segs.forEach((s, i) => { s.classList.toggle('want', i === want); s.classList.remove('on'); });
+  if (opt.play) playNote(); else say(`Sing ${spoken(want)}`);
+}
+const spoken = i => NOTES[i].replace('♯', ' sharp');
+function got() {
+  const off = Math.round(median(wins)); list.push({ n: want, off }); doneAt = performance.now();
+  say(Math.abs(off) <= 12 ? 'Spot on!' : `Got it, a touch ${off > 0 ? 'high' : 'low'}`, 'ok'); segs[want].classList.add('on'); if (navigator.vibrate) try { navigator.vibrate(20); } catch (e) {}
+}
+function finish() {
+  on = false; const hit = list.filter(x => x.off !== null), avg = hit.length ? Math.round(hit.reduce((a, x) => a + Math.abs(x.off), 0) / hit.length) : 0, lean = hit.length ? hit.reduce((a, x) => a + x.off, 0) / hit.length : 0;
+  $('endT').textContent = `You sang ${hit.length} of ${ROUND} notes`;
+  $('endP').textContent = !hit.length ? 'Try “Play me each note” and copy what you hear.' : `On average you were ${avg}% of the way to the next note.` + (Math.abs(lean) > 10 ? ` You tend to sing a little ${lean > 0 ? 'high' : 'low'}.` : '');
+  $('list').replaceChildren(...list.map(x => { const d = document.createElement('div'), b = document.createElement('b'); b.textContent = NOTES[x.n]; d.append(b, x.off === null ? 'skipped' : Math.abs(x.off) <= 12 ? 'spot on' : `${Math.abs(x.off)}% ${x.off > 0 ? 'high' : 'low'}`); if (x.off !== null) d.className = 'ok'; return d; }));
+  $('end').hidden = false;
+}
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (!on || !an) return;
+  if (doneAt) { if (now - doneAt > 1100) next(); return; }
+  an.getFloatTimeDomainData(buf); let ss = 0; for (const v of buf) ss += v * v; const db = 10 * Math.log10(ss / buf.length + 1e-12);
+  zero = ss === 0 ? zero + dt : 0;
+  if (room) { // listen to the room before the first note, so a fan, a TV or traffic is never taken for singing
+    $('needle').classList.add('off'); if (ss) room.db.push(db); if (now < room.till) return;
+    const r = room.db.sort((a, b) => a - b); room = null; gateDb = clamp((r.length ? r[Math.floor(r.length * 0.9)] : -70) + 9, -58, -26); next(); return;
+  }
+  if (now < deafTill) { $('needle').classList.add('off'); return; }
+  if (zero > 3) { say('Your microphone is silent. Is it muted?', 'no'); return; }
+  const p = db > gateDb ? yin(buf, sr, 0.15) : null, voiced = !!p && p.clarity > 0.85 && p.freq > 65 && p.freq < 1100;
+  // a note only counts if it starts after its turn does: a sound that was there already isn't you answering
+  if (!fresh) { if (startDb === null) startDb = db; hushed = voiced ? 0 : hushed + dt; fresh = hushed > 0.1 || db > startDb + 8; }
+  if (voiced && !fresh) { $('needle').classList.add('off'); say('Stop for a breath, then sing it', 'no'); return; }
+  if (voiced) {
+    if (now - lastV > 250) hist = []; lastV = now; hist.push(p.freq); if (hist.length > 7) hist.shift(); const f = median(hist), m = 69 + 12 * Math.log2(f / 440); home *= (f / home) ** Math.min(1, dt);
+    let d = ((m - want) % 12 + 12) % 12; if (d > 6) d -= 12; const c = d * 100, ok = Math.abs(c) <= OK, to = (m % 12) * 30; angle += (((to - angle) % 360 + 540) % 360 - 180) * (1 - Math.exp(-dt * 14));
+    $('turn').setAttribute('transform', `rotate(${angle.toFixed(1)})`); $('needle').setAttribute('class', ok ? 'ok' : '');
+    if (hist.length >= 4) { if (ok) { held += dt; wins.push(c); } else { held = Math.max(0, held - dt * 2); if (!held) wins = []; }
+      say(ok ? 'Hold it…' : `That’s ${spoken(((Math.round(m) % 12) + 12) % 12)}. Go ${d < 0 ? 'higher' : 'lower'}`, ok ? 'ok' : 'no'); }
+    if (held >= HOLD) got();
+  } else if (now - lastV > 400) { $('needle').classList.add('off'); held = Math.max(0, held - dt); if (!held) wins = []; say(db > gateDb - 5 && gateDb > -50 ? 'It’s noisy here. Sing a bit louder' : `Sing ${spoken(want)}`); }
+  $('bar').setAttribute('stroke-dasharray', `${clamp(held / HOLD, 0, 1)} 1`); $('bar').style.opacity = held ? 1 : 0;
+}
+async function begin() {
+  $('go').disabled = true; $('err').hidden = true;
+  try {
+    out = out || new (window.AudioContext || window.webkitAudioContext)(); out.resume(); const m = await SAFE.mic(); an = m.analyser; sr = m.ctx.sampleRate; buf = new Float32Array(an.fftSize);
+    try { navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}
+    list = []; bag = []; doneAt = 0; room = { db: [], till: performance.now() + 1500 }; $('big').textContent = '…'; $('count').textContent = ''; segs.forEach(x => x.classList.remove('want', 'on')); $('bar').setAttribute('stroke-dasharray', '0 1'); say('Stay quiet for a second'); on = true; $('start').hidden = $('end').hidden = true;
+  } catch (e) { $('err').hidden = false; $('err').textContent = SAFE.micError(e); } finally { $('go').disabled = false; }
+}
+const toStart = () => { on = false; $('end').hidden = true; $('start').hidden = false; };
+SAFE.init({ sound: () => out, home: () => true, micLost() { an = null; toStart(); $('err').hidden = false; $('err').textContent = 'The microphone stopped. Tap Start to carry on.'; } });
+document.querySelectorAll('.chips .chipBtn').forEach(b => b.onclick = () => { opt[b.dataset.k] = !!b.dataset.v; b.parentNode.querySelectorAll('.chipBtn').forEach(x => x.classList.toggle('on', x === b)); });
+$('go').onclick = $('again').onclick = begin; $('change').onclick = toStart; $('hear').onclick = () => { if (on && !doneAt && !room) playNote(); }; $('skip').onclick = () => { if (on && !doneAt && !room) { list.push({ n: want, off: null }); next(); } };
+requestAnimationFrame(frame);
+window.__pt = { get want() { return want; }, get list() { return list; }, get on() { return on; }, get deaf() { return performance.now() < deafTill; }, get done() { return !!doneAt || !!room; }, get held() { return held; } };
+})();
+</script>
+</body>
+</html>
