@@ -163,7 +163,7 @@
   <div class="deck">
     <p class="tip" id="iosTip" hidden style="padding:0 var(--sr) 0 var(--sl)">To install on iPhone: in Safari, tap the Share button, then “Add to Home Screen”.</p>
     <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="fly">Fly</button><button class="tab" data-tab="songs" data-song>Songs</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="badges">Badges <span id="badgeCount"></span></button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
-    <section class="pane" id="pane-fly"><div class="rail"><div class="in" id="dailyList"></div><div class="in" id="freeList"></div><button class="run" id="mFriends"><i id="friendsPic"></i><b>Fly with friends</b><span class="diff">Each on their own phone</span><div class="meta"><span>2 to 6 players</span></div></button><button class="run" id="mParty"><i id="partyPic"></i><b>Party mode</b><span class="diff">Pass the phone, top score wins</span><div class="meta"><span>2 or more players</span></div></button></div></section>
+    <section class="pane" id="pane-fly"><div class="rail"><div class="in" id="dailyList"></div><div class="in" id="freeList"></div><button class="run" id="mFriends"><i id="friendsPic"></i><b>Fly with friends</b><span class="diff">Rings or a dogfight, each on your own phone</span><div class="meta"><span>2 to 6 players</span></div></button><button class="run" id="mParty"><i id="partyPic"></i><b>Party mode</b><span class="diff">Pass the phone, top score wins</span><div class="meta"><span>2 or more players</span></div></button></div></section>
     <section class="pane" id="pane-songs" data-song hidden><p class="tip">Listen to a line, then sing it back. Your note sets the height, and the plane steers itself. Any octave works.</p><div class="rail" id="songList"></div></section>
     <section class="pane" id="pane-paint" hidden><p class="tip">Earn stars in any flight to unlock new paint.</p><div class="paints" id="paintList"></div></section>
     <section class="pane" id="pane-badges" hidden><div class="rail" id="badgeList"></div></section>
@@ -446,9 +446,9 @@ function analyze(now) {
 
   // tricks
   EV.roll = EV.fire = false;
-  if (!S.tricks) return;
+  const dog = phase === 'fly' && run.type === 'dog'; if (!S.tricks && !dog) return; // a dogfight always needs the pew
   if (A.voiced && vibratoNow()) A.vibHits++; else A.vibHits = 0;
-  if (A.vibHits >= 3) { EV.roll = true; A.vibHits = 0; A.vib.length = 0; }
+  if (A.vibHits >= 3 && S.tricks) { EV.roll = true; A.vibHits = 0; A.vib.length = 0; }
   // "pew": a sharp attack (≥10 dB jump within ~100 ms, from silence or on top of a hum) that then
   // decays ≥7 dB from its peak within 450 ms. Fires the moment the decay starts — no waiting for
   // silence. A held note or a slow crescendo never decays like that, so singing louder can't fire.
@@ -955,8 +955,10 @@ function controls(now, dt) {
   }
 }
 function startRoll(now) {
-  if (P.rollT >= 0 || now - P.lastRoll < 1500) return;
+  const dog = run && run.type === 'dog';
+  if (P.rollT >= 0 || now - P.lastRoll < (dog ? DOG.roll : 1500)) return;
   P.rollT = 0; P.lastRoll = now; P.rollDir = P.turn < -0.1 ? -1 : 1;
+  if (dog) { G.tricks++; toast2('Barrel roll! Pews miss you', 'var(--gold)'); sfx.roll(); clipFlash('BARREL ROLL!', '#ffd84d'); return; }
   G.tricks++; G.score += 50; toast2('Barrel roll +50', 'var(--gold)'); sfx.roll(); clipFlash('BARREL ROLL!', '#ffd84d');
 }
 const EASE = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
@@ -968,7 +970,7 @@ function physics(dt) {
   P.speed += ((C.brake ? 18 : 38) - P.speed) * Math.min(1, dt * 1.5);
   P.pos.addScaledVector(fwdOf(P.yaw), P.speed * dt);
   P.pos.y += P.vy * dt;
-  if (P.pos.y > 260) { P.pos.y = 260; P.vy = Math.min(P.vy, 0); }
+  const roof = run && run.type === 'dog' ? DOG.roof : 260; if (P.pos.y > roof) { P.pos.y = roof; P.vy = Math.min(P.vy, 0); }
   if (P.pos.y < 1.5) crash();
   let roll = 0;
   if (P.rollT >= 0) { P.rollT += dt / 0.9; roll = EASE(Math.min(1, P.rollT)) * Math.PI * 2 * P.rollDir; if (P.rollT >= 1) P.rollT = -1; }
@@ -984,13 +986,16 @@ function physics(dt) {
 let shots = [], balloons = [];
 const shotGeo = X.xf(new THREE.SphereGeometry(0.42, 12, 8), 0, 0, 0, 0, 0, 0, 1, 1, 6), shotMat = new THREE.MeshBasicMaterial({ color: X.hdr(0xffc93a, 6), fog: false }), shotRing = new THREE.TorusGeometry(1.1, 0.09, 8, 28), shotRingM = new THREE.MeshBasicMaterial({ color: X.hdr(0xff6bd6, 3), fog: false });
 const BAL_COLORS = [0xff6b6b, 0xffd84d, 0x6fd3ff, 0xc792ff];
+const noseDir = (yaw, vy, speed) => { const d = fwdOf(yaw); d.y = Math.sin(Math.atan2(vy, speed)); return d.normalize(); };
+function shotMesh(from, dir) {
+  const m = new THREE.Mesh(shotGeo, shotMat); m.position.copy(from).addScaledVector(dir, 5); m.lookAt(m.position.clone().add(dir)); for (const z of [-2.5, 0.5]) { const q = new THREE.Mesh(shotRing, shotRingM); q.position.z = z; m.add(q); } scene.add(m); return m;
+}
 function fire(now) {
-  if (now - P.lastFire < 220) return;
+  const dog = run.type === 'dog'; if (now - P.lastFire < (dog ? DOG.reload : 220) || (dog && (run.wait > 0 || run.ended))) return;
   if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
   P.lastFire = now; G.shots++;
-  const dir = fwdOf(P.yaw); dir.y = Math.sin(Math.atan2(P.vy, P.speed)); dir.normalize();
-  const m = new THREE.Mesh(shotGeo, shotMat); m.position.copy(P.pos).addScaledVector(dir, 5); m.lookAt(m.position.clone().add(dir)); for (const z of [-2.5, 0.5]) { const q = new THREE.Mesh(shotRing, shotRingM); q.position.z = z; m.add(q); } scene.add(m);
-  shots.push({ m, v: dir.multiplyScalar(P.speed + 150), life: 1.6 });
+  const dir = noseDir(P.yaw, P.vy, P.speed), m = shotMesh(P.pos, dir);
+  shots.push({ m, v: dir.multiplyScalar(P.speed + 150), life: 1.6 }); if (dog) dogFired(shots[shots.length - 1]);
   $('fire').classList.add('on'); setTimeout(() => $('fire').classList.remove('on'), 150);
   sfx.pew(); clipFlash('PEW!', '#ff6b6b');
 }
@@ -1012,12 +1017,12 @@ function popBalloon(b, ram) {
 function updateShots(dt, now) {
   for (const b of balloons) { b.g.position.y = b.base.y + Math.sin(now / 700 + b.phase) * 1.2; b.g.rotation.set(Math.sin(now / 900 + b.phase) * 0.1, now / 3000, Math.cos(now / 800 + b.phase) * 0.1); }
   shots = shots.filter(s => {
-    s.m.position.addScaledVector(s.v, dt); s.life -= dt; s.m.children.forEach((q, i) => q.scale.setScalar(1 + (1.6 - s.life) * (2 + i)));
+    if (s.tgt) dogHome(s, dt); (s.was = s.was || new THREE.Vector3()).copy(s.m.position); s.m.position.addScaledVector(s.v, dt); s.life -= dt; s.m.children.forEach((q, i) => q.scale.setScalar(1 + (1.6 - s.life) * (2 + i)));
     const hit = balloons.find(b => b.g.position.distanceTo(s.m.position) < 7);
     if (hit) popBalloon(hit, false);
     if (hit || s.life <= 0) { scene.remove(s.m); return false; } return true;
   });
-  if (run.net) friendShots();
+  if (run.type === 'dog') dogShots(now); else if (run.net) friendShots();
   const ram = balloons.find(b => b.g.position.distanceTo(P.pos) < 5);
   if (ram) popBalloon(ram, true);
   balloons.filter(b => b.g.position.distanceTo(P.pos) > 2200).forEach(b => { scene.remove(b.g); balloons.splice(balloons.indexOf(b), 1); });
@@ -1298,6 +1303,7 @@ function crash() {
   G.crashes++; G.streak = 0;
   burst(new THREE.Vector3(P.pos.x, 1, P.pos.z), 0xcfe8ff, 80, 20); sfx.splash(); shake(1.4);
   if (run.type === 'free') { run.timeLeft = Math.max(0, run.timeLeft - 5); P.pos.y = 70; P.vy = 0; if (run.net) respawnAt(rings[0]); else buildFree(); toast('Splash! −5 s', 'var(--cool)'); }
+  else if (run.type === 'dog') dogSplash();
   else if (run.type === 'tut') { P.pos.y = 70; P.vy = 0; run.waiting = false; lessonRetry('Splash! Try again'); }
   else { if (rings[0]) respawnAt(rings[0]); else P.pos.y = 70; toast('Splash! Keep singing', 'var(--cool)'); }
 }
@@ -1464,11 +1470,11 @@ const v3 = new THREE.Vector3();
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const tHintW = n => n > 1 ? 116 : 70;
 function hud() {
-  if (run.type === 'free') { UI.put($('sTime'), fmtTime(Math.ceil(run.timeLeft))); $('sTime').classList.toggle('low', run.timeLeft < 10); }
+  if (run.type === 'free' || run.type === 'dog') { UI.put($('sTime'), fmtTime(Math.ceil(run.timeLeft))); $('sTime').classList.toggle('low', run.timeLeft < 10); }
   else if (run.type === 'tut') UI.put($('sTime'), `${Math.min(run.lesson + 1, LESSONS.length)}/${LESSONS.length}`);
   else if (run.type === 'song') UI.put($('sTime'), `${G.total}/${run.song.notes.length}`);
   else { const done = run.song.notes.length - rings.filter(r => !r.finish).length; UI.put($('sTime'), `${done}/${run.song.notes.length}`); }
-  if (UI.put($('sScore'), G.score)) UI.bump($('sScore')); UI.put($('sStreak'), G.streak);
+  if (UI.put($('sScore'), G.score)) UI.bump($('sScore')); UI.put($('sStreak'), run.type === 'dog' ? G.got : G.streak);
   UI.put($('sRings'), `${G.hit}/${G.total}`); UI.put($('sAlt'), Math.round(P.pos.y));
   if (run.type === 'song') { $('target').hidden = true; songHud(); return; }
   UI.put($('vy'), (P.vy >= 0 ? '+' : '') + P.vy.toFixed(0));
@@ -1497,7 +1503,7 @@ function hud() {
   }
   $('pMark').classList.toggle('on', C.pitchActive);
 
-  const tgt = rings[0], el = $('target');
+  const dog = run.type === 'dog', tgt = dog ? run.foe : rings[0], el = $('target');
   if (!tgt) { el.hidden = true; return; }
   el.hidden = false;
   v3.copy(tgt.pos).project(camera);
@@ -1514,9 +1520,10 @@ function hud() {
   else if (S.steer === 'vowel') { wR = (S.invert ? '“ooo”' : '“eee”') + ' ▶'; wL = '◀ ' + (S.invert ? '“eee”' : '“ooo”'); }
   else { wR = (S.invert ? 'lower' : 'higher') + ' ▶'; wL = '◀ ' + (S.invert ? 'higher' : 'lower'); }
   const hints = [];
-  if (side > 12) hints.push(wR); else if (side < -12) hints.push(wL);
-  if (dh > 8) hints.push(S.mode === 'mic' ? 'louder ▲' : 'climb ▲'); else if (dh < -8) hints.push(S.mode === 'mic' ? 'softer ▼' : 'dive ▼');
-  UI.put($('tHint'), hints.join('   ') || 'hold it'); const hw = tHintW(hints.length), hx = (x + 1) / 2 * innerWidth; $('tHint').style.left = (clamp(hx, hw, innerWidth - hw) - hx).toFixed(0) + 'px';
+  const gap = dog ? dx * Math.sin(-P.yaw) - dz * Math.cos(P.yaw) : 1e9, wide = !dog ? 12 : gap < 0 ? 0 : Math.max(5, gap * 0.06), tall = dog ? Math.max(4, Math.abs(gap) * 0.05) : 8; // in a dogfight the other plane can be behind you, and aiming is finer than reaching a ring
+  if (side > wide) hints.push(wR); else if (side < -wide) hints.push(wL);
+  if (dh > tall) hints.push(S.mode === 'mic' ? 'louder ▲' : 'climb ▲'); else if (dh < -tall) hints.push(S.mode === 'mic' ? 'softer ▼' : 'dive ▼');
+  if (dog && run.onIt) hints.splice(0, 9, S.mode === 'mic' ? 'say pew!' : 'fire!'); UI.put($('tHint'), hints.join('   ') || 'hold it'); const hw = tHintW(hints.length), hx = (x + 1) / 2 * innerWidth; $('tHint').style.left = (clamp(hx, hw, innerWidth - hw) - hx).toFixed(0) + 'px';
 }
 function showHud(on) {
   $('top').hidden = !on; const song = !!run && run.type === 'song'; ['vol', 'pitch', 'right'].forEach(id => $(id).hidden = !on || S.mode !== 'mic' || song); $('sing').hidden = !on || !song;
@@ -1524,7 +1531,8 @@ function showHud(on) {
   $('kbHelp').hidden = !(on && S.mode === 'kb' && !IS_TOUCH);
   $('touch').hidden = !(on && touchMode);
   if (on && touchMode) { $('pitch').hidden = true; $('right').hidden = true; }
-  $('roll').hidden = $('fire').hidden = !S.tricks;
+  const dog = !!run && run.type === 'dog'; $('roll').hidden = !S.tricks; $('fire').hidden = !S.tricks && !dog;
+  $('sRings').parentNode.hidden = dog; $('sScore').nextElementSibling.textContent = dog ? 'Hits' : 'Score'; $('sStreak').nextElementSibling.textContent = dog ? 'Times hit' : 'Streak';
   $('sTimeLbl').textContent = run && run.type === 'course' ? 'Course' : run && run.type === 'song' ? 'Notes' : run && run.type === 'tut' ? 'Lesson' : 'Time';
   if (!on) { $('crewHud').hidden = true; $('target').hidden = true; }
   if (!$('coach').hidden) coachPos();
@@ -1881,15 +1889,16 @@ function startRun(id, net) {
   if (IS_MOBILE && innerHeight > innerWidth && !tipped && !SONGS.some(q => q.id === id)) { tipped = true; setTimeout(() => toast2('Tip: turn your phone sideways for a wider view', 'var(--ink)'), 1300); }
   sfxInit(); if (SFX.ctx) SFX.ctx.resume();
   hideOverlays();
-  Object.assign(G, { score: 0, streak: 0, best: 0, hit: 0, total: 0, crashes: 0, tune: 0, perfect: 0, pops: 0, tricks: 0, shots: 0, marks: [] });
+  Object.assign(G, { score: 0, streak: 0, best: 0, hit: 0, total: 0, crashes: 0, tune: 0, perfect: 0, pops: 0, tricks: 0, shots: 0, marks: [], got: 0 });
   P.vy = 0; P.turn = 0; P.speed = 38; P.rollT = -1; P.pos.y = 70; if (net) { P.pos.set(0, 70, 0); P.yaw = 0; P.safe = 0; }
   if (id === 'free') run = { type: 'free', id, key: id, timeLeft: PARTY.on ? 60 : FREE_SECONDS, ended: false };
+  else if (id === 'dog') run = { type: 'dog', id, key: id, timeLeft: DOG.secs, ended: false };
   else if (id === 'tut') run = { type: 'tut', id, key: id, lesson: 0, ended: false };
   else if (id === 'daily') { const song = dailySong(net ? net.day : undefined); run = { type: 'course', id, key: 'daily:' + song.day, daily: true, song, ended: false }; }
   else run = { type: 'song', id, key: 'song:' + id, song: SONGS.find(s => s.id === id), ended: false };
-  run.party = PARTY.on; if (net) { run.net = net; run.wait = Infinity; run.rand = seeded(net.seed); } ghostStart(); coach(null); setSky(run.song && run.song.sky || 'sunset', !!(run.song && run.song.snow)); clearTrail(); camCut(); snow.visible = !!(run.song && run.song.snow);
-  if (run.type === 'free') buildFree(); else if (run.type === 'tut') placeLesson(); else if (run.type === 'song') buildSong(run.song); else buildCourse(run.song);
-  if (net) friendsStart(net); else hideFriends();
+  run.party = PARTY.on; if (net) { run.net = net; run.wait = Infinity; run.rand = seeded(net.seed); } ghostStart(); coach(null); setSky(run.type === 'dog' ? 'day' : run.song && run.song.sky || 'sunset', !!(run.song && run.song.snow)); clearTrail(); camCut(); snow.visible = !!(run.song && run.song.snow);
+  if (run.type === 'free') buildFree(); else if (run.type === 'dog') clearWorld(); else if (run.type === 'tut') placeLesson(); else if (run.type === 'song') buildSong(run.song); else buildCourse(run.song);
+  if (net) friendsStart(net); else hideFriends(); if (run.type === 'dog') dogStart(net);
   phase = 'fly'; layoutStrip(); showHud(true); syncPause(); clipStart();
   if (net) { toast('Get ready', 'var(--ink)'); NET.status('ready'); }
   else if (run.type !== 'tut' && run.type !== 'song') setTimeout(() => phase === 'fly' && toast('Go!', 'var(--ink)'), 450);
@@ -1912,6 +1921,7 @@ function showResults() {
     const lic = award('pilot'); if (lic) { $('resUnlock').hidden = false; $('resUnlock').textContent = `Badge earned: ${lic.icon} ${lic.name}`; }
     $('results').hidden = false; $('rClip').hidden = true; $('rClipTip').hidden = true; clipStop(); return;
   }
+  if (run.type === 'dog') { dogResults(); return; }
   const starsBefore = totalStars();
   const song = run.type === 'song', course = song || run.type === 'course', n = course ? run.song.notes.length : 0;
   const frac = course ? G.hit / n : 0;
@@ -1938,11 +1948,15 @@ function showResults() {
   $('resStars').innerHTML = UI.stars(stars);
   $('resStars').hidden = !!run.net;
   $('resBest').hidden = !(isBest && G.score > 0);
-  if (run.net) { $('rRetry').textContent = 'Back to the room'; $('rRetry').hidden = !NET.room; $('rMenu').textContent = 'Leave room'; $('rShare').hidden = true; friendsBoard(); }
+  if (run.net) netResults();
   const cells = [['Score', G.score], [song ? 'Notes in tune' : 'Rings', course ? `${G.hit}/${n}` : `${G.hit}/${G.total}`], ['Best streak', G.best]];
   if (song) cells.push(['Spot on', G.perfect]); else cells.push(['Balloons', G.pops], ['Barrel rolls', G.tricks], ['Splashes', G.crashes]);
+  showCells(cells);
+}
+function netResults() { $('rRetry').textContent = 'Back to the room'; $('rRetry').hidden = !NET.room; $('rMenu').textContent = 'Leave room'; $('rShare').hidden = true; friendsBoard(); }
+function showCells(cells) {
   $('resGrid').innerHTML = cells.map(([k, v]) => `<div class="res"><b>${v}</b><span>${k}</span></div>`).join('');
-  $('results').hidden = false; UI.count($('resGrid').querySelector('b'), G.score);
+  $('results').hidden = false; UI.count($('resGrid').querySelector('b'), cells[0][1]);
   $('rClip').hidden = true; $('rClip').textContent = 'Share replay'; $('rClipTip').hidden = CLIP.on || !CLIP_OK;
   if (CLIP.rec) { $('rClip').hidden = false; $('rClip').disabled = true; $('rClip').textContent = 'Saving replay…'; }
   clipStop().then(() => { if (phase !== 'results') return; $('rClip').disabled = false; $('rClip').textContent = 'Share replay'; $('rClip').hidden = !CLIP.blob; });
@@ -2136,11 +2150,11 @@ function newFriend() {
   const mesh = plane.clone(true), trim = planeTrim.clone(), body = newBody(trim); mesh.traverse(o => { if (o.material === planeBody) o.material = body; else if (o.material === planeTrim) o.material = trim; });
   mesh.visible = false; scene.add(mesh); const f = { mesh, body, trim, id: null, net: null, tag: null, score: 0, done: false }; friends.push(f); return f;
 }
-function hideFriends() { friends.forEach(f => { f.mesh.visible = false; if (f.tag) { scene.remove(f.tag); f.tag.material.map.dispose(); f.tag.material.dispose(); f.tag = null; } f.id = null; f.net = null; }); $('crewHud').hidden = true; if (repaint) { repaint = false; applyPaint(store.get('paint', 'classic')); } }
+function hideFriends() { dogClear(); friends.forEach(f => { f.mesh.visible = false; if (f.tag) { scene.remove(f.tag); f.tag.material.map.dispose(); f.tag.material.dispose(); f.tag = null; } f.id = null; f.net = null; }); $('crewHud').hidden = true; if (repaint) { repaint = false; applyPaint(store.get('paint', 'classic')); } }
 const flying = () => friends.filter(f => f.id !== null);
 function friendsStart(net) {
   hideFriends(); let i = 0; const ids = net.grid, off = rightOf(0);
-  for (const p of NET.players) { if (p.id === NET.id || !ids.includes(p.id)) continue; const f = friends[i++] || newFriend(); Object.assign(f, { id: p.id, name: NET.name(p.id), color: p.color, net: null, score: 0, hit: 0, done: false, roll: 0 }); f.trim.color.setHex(p.color); f.body.color.setHex(0xf3efe6); f.tag = NET.tag(f.name, '#ffffff', 13); scene.add(f.tag); f.tag.visible = false; }
+  for (const p of NET.players) { if (p.id === NET.id || !ids.includes(p.id)) continue; const f = friends[i++] || newFriend(); Object.assign(f, { id: p.id, name: NET.name(p.id), color: p.color, net: null, score: 0, hit: 0, done: false, roll: 0, safe: 0, here: false, yaw: 0, vy: 0, turn: 0 }); f.trim.color.setHex(p.color); f.body.color.setHex(0xf3efe6); f.tag = NET.tag(f.name, '#ffffff', 13); scene.add(f.tag); f.tag.visible = false; }
   const me = NET.players.find(p => p.id === NET.id); if (me && me.color !== planeTrim.color.getHex()) { repaint = true; planeTrim.color.setHex(me.color); }
   P.pos.addScaledVector(off, (ids.indexOf(NET.id) - (ids.length - 1) / 2) * 11); $('crewHud').hidden = false; run.boardAt = 0;
 }
@@ -2167,16 +2181,99 @@ function friendsWait(dt, now) { // lined up in the air until every phone is read
 function friendShots() { // a pew that reaches a friend's plane rolls it over; their phone decides
   for (const s of shots) { if (s.show || s.life <= 0) continue; const f = flying().find(q => q.mesh.visible && q.mesh.position.distanceTo(s.m.position) < 6.5); if (f) { s.life = 0; burst(f.mesh.position, 0xff6bd6, 30, 16); NET.event({ k: 'hit', to: f.id }); } }
 }
+/* ---------------- dogfight: a mode for friends ---------------- */
+// Most hits in two minutes wins. Nobody is knocked out: a hit rolls you over, slows you down and leaves you safe for a moment.
+// A pew flies straight, so you have to aim. Only a heat seeker, picked up in the air, follows a plane. A barrel roll dodges both.
+const DOG = { secs: 120, R: 480, roof: 130, reload: 450, roll: 5000, safe: 3500, size: 5.5, back: 15000 }; // size: about half a wingspan, so a pew has to touch the plane
+let pods = [], wall = null, sight = null, lock = null;
+const dogTex = (col, edge, inner) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (const [k, w] of [[edge, 18], [col, 9]]) { g.strokeStyle = k; g.lineWidth = w; g.beginPath(); g.arc(64, 64, 38, 0, 7); g.stroke(); g.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(64 + x * inner, 64 + y * inner); g.lineTo(64 + x * 54, 64 + y * 54); } g.stroke(); } return new THREE.CanvasTexture(c); };
+function dogParts() {
+  if (sight) return; const mark = (t, o) => { const q = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, fog: false, depthTest: false, depthWrite: false, transparent: true, opacity: o })); q.visible = false; q.renderOrder = 9; scene.add(q); return q; };
+  sight = mark(dogTex('#ffffff', 'rgba(13,18,36,.8)', 30), 0.6); lock = mark(dogTex('#ff3b3b', '#3a0008', 24), 0.6);
+  wall = new THREE.Mesh(new THREE.CylinderGeometry(DOG.R + 45, DOG.R + 45, 170, 96, 1, true), new THREE.ShaderMaterial({ uniforms: { uTime: X.U.uTime }, vertexShader: 'varying vec3 p; varying float d; void main(){ p=position; vec4 q=modelViewMatrix*vec4(position,1.); d=-q.z; gl_Position=projectionMatrix*q; }', fragmentShader: 'uniform float uTime; varying vec3 p; varying float d; void main(){ float a=atan(p.z,p.x)*60., h=p.y/170.+.5; float bar=smoothstep(.9,1.,abs(sin(a))), line=smoothstep(.93,1.,abs(sin(h*18.-uTime*.5))); float near=1.-smoothstep(60.,420.,d); gl_FragColor=vec4(vec3(1.,.42,.25)*(bar+line)*(1.-h)*(.016+.5*near),1.); ' + X.OUT + ' }', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })); wall.visible = false; wall.renderOrder = 5; scene.add(wall);
+}
+function dogStart(net) {
+  dogParts(); const n = net.grid.length, a = net.grid.indexOf(NET.id) / n * Math.PI * 2, rand = run.rand;
+  P.yaw = a; P.pos.copy(fwdOf(a)).multiplyScalar(-190); P.pos.y = 70; P.lastRoll = P.lastFire = -1e9; camCut(); // a circle, everyone facing the middle
+  run.foe = null; run.seek = false; run.onIt = false; run.edge = false; run.tailAt = 0; wall.position.y = 84; wall.visible = true;
+  for (const o of islands) { const u = o.userData; u.home = [o.position.x, o.position.z]; u.px = u.pz = 0; const x = wrapD(o.position.x, WRAP_I), z = wrapD(o.position.z, WRAP_I), d = Math.hypot(x, z) || 1, k = Math.max(1, (DOG.R + 90 + u.r) / d); o.position.x = x * k; o.position.z = z * k; } // hills differ from phone to phone, so nobody may hide behind one
+  for (let i = 0; i < 4; i++) { const t = (i + 0.5 + rand() * 0.4) / 4 * Math.PI * 2, r = 130 + rand() * 200, m = new THREE.Sprite(lock.material.clone()); m.material.opacity = 1; m.material.depthTest = true; m.material.color.setScalar(1.9); m.scale.setScalar(13); m.position.set(Math.cos(t) * r, 50 + rand() * 45, Math.sin(t) * r); scene.add(m); pods.push({ m, y: m.position.y, off: 0 }); }
+  setTimeout(() => phase === 'fly' && run.type === 'dog' && toast2('Follow the arrow, line up, and pew', 'var(--ink)'), 900);
+}
+function dogClear() {
+  if (!sight) return; sight.visible = lock.visible = wall.visible = false; plane.visible = true; pods.forEach(p => { scene.remove(p.m); p.m.material.dispose(); }); pods = []; UI.put($('fire'), 'pew fire');
+  for (const o of islands) { const u = o.userData; if (u.home) { [o.position.x, o.position.z] = u.home; u.home = null; } }
+}
+const dodging = f => Math.abs(f.net ? f.net.roll : 0) > 0.02 && Math.abs(f.net.roll) < 0.98;
+const dv = new THREE.Vector3(), dv2 = new THREE.Vector3();
+function rayGap(f) { // how far a pew fired now would pass from this plane, which keeps moving
+  const d = noseDir(P.yaw, P.vy, P.speed), t = f.mesh.position.distanceTo(P.pos) / (P.speed + 150); dv.copy(f.mesh.position).sub(P.pos).addScaledVector(fwdOf(f.yaw), f.net.speed * t); dv.y += f.vy * t;
+  const on = dv.dot(d); return on < 0 || on > 290 ? 1e9 : dv.addScaledVector(d, -on).length();
+}
+function lockOn() { // the nearest plane roughly ahead
+  const d = fwdOf(P.yaw); let best = null, far = 240; for (const f of flying()) { if (!f.mesh.parent || !f.net || !f.here) continue; dv.copy(f.mesh.position).sub(P.pos); const q = dv.length(); if (q < far && dv.dot(d) > q * 0.8) { best = f; far = q; } } return best;
+}
+function dogFired(s) {
+  const t = run.seek ? lockOn() : null; if (t) { run.seek = false; s.tgt = t; s.v.setLength(115); s.life = 3.2; } // with nobody ahead it stays loaded
+  NET.event({ k: 'pew', to: t ? t.id : NET.id });
+}
+function dogHome(s, dt) {
+  const me = s.tgt === P; if (me ? P.rollT >= 0 : !s.tgt.here || dodging(s.tgt)) { s.tgt = null; return; } // a barrel roll shakes it off
+  const v = s.v.length(); dv.copy(me ? P.pos : s.tgt.mesh.position).sub(s.m.position).normalize(); s.v.normalize().lerp(dv, Math.min(1, dt * 4)).setLength(v); s.m.lookAt(dv2.copy(s.m.position).add(s.v));
+}
+function dogShots(now) { // the phone that fired decides if it touched, the phone that was hit decides if it was safe
+  for (const s of shots) {
+    if (s.show || s.life <= 0) continue; const len = dv2.copy(s.m.position).sub(s.was).length() || 1; dv2.divideScalar(len);
+    const f = flying().find(q => { if (!q.here || now < q.safe || dodging(q)) return false; dv.copy(q.mesh.position).sub(s.was); const on = clamp(dv.dot(dv2), 0, len); return dv.addScaledVector(dv2, -on).length() < DOG.size; });
+    if (f) { s.life = 0; f.safe = now + 700; burst(f.mesh.position, 0xff6bd6, 40, 18); NET.event({ k: 'hit', to: f.id }); }
+  }
+}
+function dogEvent(from, e, now) {
+  const f = flying().find(q => q.id === from), me = e.to === NET.id; if (!f) return;
+  if (e.k === 'pew') {
+    if (!f.here || now - (f.pewAt || 0) < 250) return; f.pewAt = now; const d = noseDir(f.yaw, f.vy, 38), m = shotMesh(f.mesh.position, d), t = e.to === from ? null : me ? P : flying().find(q => q.id === e.to);
+    shots.push({ m, v: d.multiplyScalar(t ? 115 : 188), life: t ? 3.2 : 1.6, show: true, tgt: t || null }); if (t === P) toast2('Heat seeker on you, barrel roll!', 'var(--bad)');
+  } else if (e.k === 'hit' && me) {
+    if (run.wait > 0 || run.ended || now < P.safe || P.rollT >= 0) return; P.safe = now + DOG.safe; P.rollT = 0; P.rollDir = 1; P.speed = 18; G.got++; shake(0.9); burst(P.pos, 0xff6bd6, 30, 16);
+    if (navigator.vibrate) try { navigator.vibrate([60, 40, 60]); } catch (x) {} toast2(`${f.name} hit you!`, 'var(--bad)'); NET.event({ k: 'spun', to: from, id: NET.id });
+  } else if (e.k === 'spun') { f.safe = now + DOG.safe; if (me) { G.score++; fovKick = 5; toast('Hit!', 'var(--good)'); toast2(`You got ${f.name}`, 'var(--accent)'); } }
+}
+function dogSplash() { const lose = G.score > 0 && !run.ended; if (lose) G.score--; P.pos.y = 60; P.vy = 0; P.safe = performance.now() + 2000; clearTrail(); camCut(); toast(lose ? 'Splash! −1 hit' : 'Splash!', 'var(--cool)'); }
+function dogEdge(now) { // past the edge the plane turns itself back to the middle
+  const d = Math.hypot(P.pos.x, P.pos.z), f = fwdOf(P.yaw), r = rightOf(P.yaw), out = (f.x * P.pos.x + f.z * P.pos.z) / (d || 1); run.edge = d > DOG.R && (run.edge ? out > -0.75 : out > -0.2); if (!run.edge) return;
+  C.turnInput = -(r.x * P.pos.x + r.z * P.pos.z) >= 0 ? 1 : -1; if (now - (run.edgeAt || -1e9) > 4000) { run.edgeAt = now; toast2('Edge of the arena, turning back', 'var(--cool)'); }
+}
+function dogTick(dt, now) {
+  if (!run.endAt) run.endAt = now + DOG.secs * 1000; // by the clock, so a slow phone finishes with the others
+  const was = Math.ceil(run.timeLeft); run.timeLeft = Math.max(0, (run.endAt - now) / 1000); if (!run.ended) { if (run.timeLeft <= 5 && Math.ceil(run.timeLeft) < was && run.timeLeft > 0) toast(String(Math.ceil(run.timeLeft)), 'var(--ink)'); if (!run.timeLeft) { toast('Time!', 'var(--gold)'); endRun(); } else if (!flying().length) { toast('Everyone else left', 'var(--cool)'); endRun(); } }
+  let near = null, far = 1e9, cur = 1e9;
+  for (const f of flying()) {
+    f.here = !!f.net && !f.done && now - f.net.at < 4000; if (!f.here) continue; const d = f.mesh.position.distanceTo(P.pos); if (d < far) { near = f; far = d; } if (run.foeIs === f) cur = d;
+    if (now < f.safe) f.mesh.visible = Math.sin(now / 45) > -0.2;
+    dv.copy(P.pos).sub(f.mesh.position); if (d < 130 && now - run.tailAt > 7000 && dv.dot(fwdOf(f.yaw)) > d * 0.95 && dv.dot(fwdOf(P.yaw)) > d * 0.7) { run.tailAt = now; toast2(`${f.name} is behind you!`, 'var(--bad)'); }
+  }
+  if (near && far < cur * 0.65) run.foeIs = near; else if (cur === 1e9) run.foeIs = near; // stay on one plane unless another is much closer
+  const foe = run.foeIs; run.foe = foe ? { pos: foe.mesh.position } : null; const gap = foe ? rayGap(foe) : 1e9; run.onIt = gap < DOG.size && now > foe.safe;
+  plane.visible = now >= P.safe || Math.sin(now / 45) > -0.2;
+  sight.visible = true; sight.position.copy(P.pos).addScaledVector(noseDir(P.yaw, P.vy, P.speed), 110); sight.scale.setScalar(9); sight.material.color.setHex(run.onIt ? 0xff5a4a : 0xffffff);
+  const t = run.seek ? lockOn() : null; lock.visible = !!t; if (t) { lock.position.copy(t.mesh.position); lock.scale.setScalar(7 + t.mesh.position.distanceTo(P.pos) * 0.05); }
+  for (const p of pods) { p.m.visible = now > p.off; p.m.position.y = p.y + Math.sin(now / 600 + p.y) * 1.5; if (p.m.visible && !run.seek && !run.ended && p.m.position.distanceTo(P.pos) < 12) { p.off = now + DOG.back; run.seek = true; burst(p.m.position, 0xff3030, 30, 14); toast2('Heat seeker! Next pew follows a plane', 'var(--bad)'); } }
+  UI.put($('fire'), run.seek ? 'pew locks on' : 'pew fire');
+}
+function dogResults() {
+  sight.visible = lock.visible = false; plane.visible = true; $('resTitle').textContent = 'Dogfight'; $('resStars').hidden = $('resBest').hidden = true; netResults();
+  showCells([['Hits', G.score], ['Times hit', G.got], ['Pews', G.shots], ['Barrel rolls', G.tricks], ['Splashes', G.crashes]]);
+}
 $('mFriends').onclick = () => { sfxInit(); NET.open(); };
 NET.init({
-  letter: 'F', path: '/flight/', other: { letter: 'R', path: '/racing/' }, size: SIZE, courseWord: 'Course', startWord: 'Start flying', invite: 'Fly with me in Flight Singulator! You steer a plane with your voice.',
-  courses: () => [{ id: 'free', name: `Free Flight, ${FREE_SECONDS} s` }, { id: 'daily', name: dailySong().name }], color: () => planeTrim.color.getHex(), toast: m => toast2(m, 'var(--bad)'),
+  letter: 'F', path: '/flight/', other: { letter: 'R', path: '/racing/' }, size: SIZE, courseWord: 'What to fly', startWord: 'Start flying', invite: 'Fly with me in Flight Singulator! You steer a plane with your voice.',
+  courses: () => [{ id: 'free', name: `Free Flight, ${FREE_SECONDS} s` }, { id: 'daily', name: dailySong().name }, { id: 'dog', name: 'Dogfight, 2 min' }], color: () => planeTrim.color.getHex(), toast: m => toast2(m, 'var(--bad)'),
   open() { if (run && run.net) { run = null; clearWorld(); } hideFriends(); if (phase !== 'menu') { phase = 'menu'; showHud(false); clearTrail(); coach(null); setSky('sunset'); snow.visible = false; clipDiscard(); clearIdle(); } hideOverlays(); clearToasts(); },
   back: () => showMenu(),
   setup: (course, ids) => ({ day: localDay(), seed: Math.floor(Math.random() * 1e9), grid: ids }),
-  valid: (c, ids) => /^\d{4}-\d\d-\d\d$/.test(c.day) && Number.isInteger(c.seed) && Array.isArray(c.grid) && c.grid.length <= 6 && c.grid.every(v => ids.includes(v)) && c.grid.includes(NET.id) && (c.course === 'free' || c.course === 'daily'),
+  valid: (c, ids) => /^\d{4}-\d\d-\d\d$/.test(c.day) && Number.isInteger(c.seed) && Array.isArray(c.grid) && c.grid.length <= 6 && c.grid.every(v => ids.includes(v)) && c.grid.includes(NET.id) && ['free', 'daily', 'dog'].includes(c.course),
   start(cfg) {
-    const s = cfg.course === 'daily' ? dailySong(cfg.day) : null; goFull(); sfxInit(); (function go() { if (UI.busy) return void setTimeout(go, 100); UI.wipe(s ? s.name : 'Free Flight', `${NET.players.length} friends, highest score wins`, () => { if (NET.room) startRun(cfg.course, cfg); else showMenu(); }); })();
+    const s = cfg.course === 'daily' ? dailySong(cfg.day) : null; goFull(); sfxInit(); (function go() { if (UI.busy) return void setTimeout(go, 100); UI.wipe(s ? s.name : cfg.course === 'dog' ? 'Dogfight' : 'Free Flight', cfg.course === 'dog' ? 'Most hits in 2 minutes wins' : `${NET.players.length} friends, highest score wins`, () => { if (NET.room) startRun(cfg.course, cfg); else showMenu(); }); })();
   },
   go() { if (run && run.net) run.wait = 3.4; },
   snapshot: () => run && run.net && (phase === 'fly' || phase === 'results') ? packPlane() : null,
@@ -2185,7 +2282,7 @@ NET.init({
     f.net = { pos: new THREE.Vector3(a[0], clamp(a[1], 0, 400), a[2]), yaw: a[3], vy: clamp(a[4], -80, 80), turn: clamp(a[5], -1.5, 1.5), roll: clamp(a[6], -1, 1), speed: clamp(a[7], 0, 80), at: performance.now() }; f.score = Math.round(clamp(a[8], 0, 1e6)); f.done = a[9] === 1;
   },
   event(from, e) {
-    if (!run || !run.net || phase !== 'fly') return; const now = performance.now();
+    if (!run || !run.net || phase !== 'fly') return; const now = performance.now(); if (run.type === 'dog') return dogEvent(from, e, now);
     if (e.k === 'hit' && e.to === NET.id) { if (run.wait > 0 || run.ended || now < P.safe) return; P.safe = now + 6000; P.rollT = 0; P.rollDir = 1; P.speed = 18; G.streak = 0; shake(0.7); toast2(`${NET.name(from)} got you!`, 'var(--bad)'); NET.event({ k: 'spun', to: from, id: NET.id }); }
     else if (e.k === 'spun' && e.to === NET.id) { G.score += 75; toast2(`Pew! ${NET.name(from)} rolls over, +75`, 'var(--accent)'); }
   },
@@ -2214,7 +2311,7 @@ function frame(now) {
   else if (phase === 'fly') {
     ghostTick(dt);
     if (run.type === 'song') songTick(dt, now); else {
-    controls(now, dt); if (run.type === 'tut' && run.hold) { P.vy = 0; P.turn *= 0.5; } physics(dt); updateRings(dt); updateShots(dt, now); tutTick(); }
+    controls(now, dt); if (run.type === 'tut' && run.hold) { P.vy = 0; P.turn *= 0.5; } if (run.type === 'dog') dogEdge(now); physics(dt); updateRings(dt); updateShots(dt, now); tutTick(); if (run.type === 'dog') dogTick(dt, now); }
     if (run.type === 'free' && !run.ended) { const before = Math.ceil(run.timeLeft); run.timeLeft -= dt; if (run.timeLeft <= 5 && Math.ceil(run.timeLeft) < before) sfx.beep(); if (run.timeLeft <= 0) { run.timeLeft = 0; endRun(); } }
   } else if (phase !== 'pause') {
     idleYaw += dt * 0.12; P.yaw = idleYaw; P.vy = 0; P.turn += (-0.32 - P.turn) * Math.min(1, dt * 2);
@@ -2263,7 +2360,7 @@ SAFE.init({
 SAFE.askMic({ title: 'Fly with your voice?', text: (NET.pending ? 'A friend invited you. ' : '') + 'You sing to fly the plane, so the game needs your microphone. Your voice never leaves your device.', yes: () => $(S.steer === 'pitch' && S.cal.pitch ? 'btnPitch' : 'btnVowel').click(), no: () => $('btnKb').click() });
 requestAnimationFrame(frame);
 
-window.__vw = { get song() { return run && run.sg; }, S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, X, camera, startRun, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, friends, get phase() { return phase; }, get ghostVis() { return ghost.visible; }, ghost, ghostTag };
+window.__vw = { get pods() { return pods; }, fire, startRoll, get shots() { return shots; }, get song() { return run && run.sg; }, S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, X, camera, startRun, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, friends, get phase() { return phase; }, get ghostVis() { return ghost.visible; }, ghost, ghostTag };
 })();
 </script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));</script>
