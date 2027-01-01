@@ -22,7 +22,13 @@ let lib = null;
 function loadLib() {
   return lib || (lib = new Promise((ok, no) => { if (window.Peer) return ok(); const s = document.createElement('script'); s.src = '/vendor/peerjs.min.js'; s.onload = ok; s.onerror = () => { lib = null; no(new Error('offline')); }; document.head.append(s); }));
 }
-const peerOpts = () => ({ debug: 0, ...(window.SINGULATOR_PEER || {}) });
+const RELAY = 'https://singulator-relay.ACCOUNT.workers.dev/'; // our own small Cloudflare Worker (relay/worker.js in the project files)
+const STUN = [{ urls: 'stun:stun.l.google.com:19302' }]; let ice = null, iceAt = 0;
+async function getIce() { // a pass for the backup connection, for phones that can't reach each other directly. Without it rooms still work wherever a direct connection does
+  if (ice && performance.now() - iceAt < 3600e3) return; const stop = new AbortController(), t = setTimeout(() => stop.abort(), 5000);
+  try { const r = await fetch(RELAY, { signal: stop.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'strict-origin' }), j = r.ok && await r.json(); if (j && Array.isArray(j.iceServers) && j.iceServers.length) { ice = j.iceServers; iceAt = performance.now(); } } catch (e) {} finally { clearTimeout(t); }
+}
+const peerOpts = () => ({ debug: 0, config: { iceServers: ice || STUN }, ...(window.SINGULATOR_PEER || {}) });
 function newCode() { const b = new Uint32Array(LEN - 1); crypto.getRandomValues(b); return H.letter + [...b].map(x => ABC[x % ABC.length]).join(''); }
 const put = (c, m) => { try { if (c && c.open) c.send(m); } catch (e) {} };
 const toAll = (m, but) => { for (const p of R.players.values()) if (p.conn && p.id !== but) put(p.conn, m); };
@@ -44,7 +50,7 @@ document.addEventListener('visibilitychange', () => { // back from sending the c
 });
 async function host() {
   show('busy', 'Making your room…');
-  try { await loadLib(); } catch (e) { return fail('You seem to be offline. Check your connection and try again.'); }
+  try { await Promise.all([loadLib(), getIce()]); } catch (e) { return fail('You seem to be offline. Check your connection and try again.'); } if (view !== 'busy' || R) return; // cancelled meanwhile
   const code = newCode(), peer = new Peer(peerId(code), peerOpts());
   R = { code, host: true, me: 0, next: 1, peer, players: new Map(), course: (H.courses()[0] || {}).id, playing: false, cfg: null, out: new Set(), known: new Set(), locked: false, knocks: 0 };
   R.players.set(0, { id: 0, ...mine(), st: 'room', last: 0 }); const my = R;
@@ -86,7 +92,7 @@ async function join(code) {
   if (!okCode(code)) return show('entry', `A room code has ${LEN} letters.`);
   if (code[0] !== H.letter) { const o = H.other; if (code[0] === o.letter) { location.href = `${o.path}?room=${code}`; return; } return show('entry', 'That code doesn’t match any room. Check it and try again.'); }
   show('busy', 'Joining…');
-  try { await loadLib(); } catch (e) { return fail('You seem to be offline. Check your connection and try again.'); }
+  try { await Promise.all([loadLib(), getIce()]); } catch (e) { return fail('You seem to be offline. Check your connection and try again.'); } if (view !== 'busy' || R) return; // cancelled meanwhile
   const peer = new Peer(peerOpts()), my = R = { code, host: false, me: null, peer, players: new Map(), course: null, playing: false };
   const t = setTimeout(() => { if (R === my && my.me === null) fail('Couldn’t connect to that room. If it keeps happening, try both being on the same Wi-Fi.'); }, 20000);
   peer.on('error', e => { if (R !== my || my.me !== null) return; clearTimeout(t); fail(e.type === 'peer-unavailable' ? 'No open room has that code. Ask your friend to check it.' : 'Couldn’t reach the room service. Check your connection and try again.'); });
