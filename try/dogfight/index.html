@@ -717,7 +717,7 @@ const shoreMat = X.shore();
   const bm = new THREE.ShaderMaterial({ uniforms: { uTime: X.U.uTime, uHor: X.U.uHor, uCloudL: X.U.uCloudL }, side: THREE.DoubleSide, vertexShader: 'attribute vec2 w; uniform float uTime; varying float f; varying float d; void main(){ vec3 p=position; float a=sin(uTime*(6.+w.y*.3)+w.y*2.); p.y+=w.x*w.x*a*.32; f=.75+.25*a; vec4 q=modelViewMatrix*vec4(p,1.); d=-q.z; gl_Position=projectionMatrix*q; }', fragmentShader: 'uniform vec3 uHor,uCloudL; varying float f,d; void main(){ gl_FragColor=vec4(mix(uCloudL*f,uHor,smoothstep(150.,900.,d)),1.); ' + X.OUT + ' }' });
   for (let i = 0; i < 7; i++) { const b = new THREE.Mesh(bg, bm); b.frustumCulled = false; b.position.set((Math.random() * 2 - 1) * 700, 25 + Math.random() * 70, (Math.random() * 2 - 1) * 700); b.rotation.y = Math.random() * 6; scene.add(b); birds.push(b); }
 }
-scene.add(X.clouds(IS_MOBILE ? 24 : 44, 1500, 105, 270, IS_MOBILE ? 7 : 10));
+{ const c = X.clouds(IS_MOBILE ? 24 : 44, 1500, 105, 270, IS_MOBILE ? 7 : 10); c.renderOrder = -1; scene.add(c); } // before every other see-through thing, or a far cloud paints over a near ring, name or heat seeker
 setSky('sunset');
 const wrapD = (d, R) => ((d + R) % (2 * R) + 2 * R) % (2 * R) - R;
 function wrap(list, R, pos) { for (const o of list) { o.position.x = pos.x + wrapD(o.position.x - pos.x, R); o.position.z = pos.z + wrapD(o.position.z - pos.z, R); } }
@@ -2233,14 +2233,14 @@ function dogShots(now) { // the phone that fired decides if it touched, the phon
 function dogEvent(from, e, now) {
   const f = flying().find(q => q.id === from), me = e.to === NET.id; if (!f) return;
   if (e.k === 'pew') {
-    if (!f.here || now - (f.pewAt || 0) < 250) return; f.pewAt = now; const d = noseDir(f.yaw, f.vy, 38), m = shotMesh(f.mesh.position, d), t = e.to === from ? null : me ? P : flying().find(q => q.id === e.to);
+    if (phase !== 'fly' || !f.here || now - (f.pewAt || 0) < 250) return; f.pewAt = now; const d = noseDir(f.yaw, f.vy, 38), m = shotMesh(f.mesh.position, d), t = e.to === from ? null : me ? P : flying().find(q => q.id === e.to);
     shots.push({ m, v: d.multiplyScalar(t ? 115 : 188), life: t ? 3.2 : 1.6, show: true, tgt: t || null }); if (t === P) toast2('Heat seeker on you, barrel roll!', 'var(--bad)');
   } else if (e.k === 'hit' && me) {
-    if (run.wait > 0 || run.ended || now < P.safe || P.rollT >= 0) return; P.safe = now + DOG.safe; P.rollT = 0; P.rollDir = 1; P.speed = 18; G.got++; shake(0.9); burst(P.pos, 0xff6bd6, 30, 16);
+    if (phase !== 'fly' || run.wait > 0 || run.ended || now < P.safe || P.rollT >= 0) return; P.safe = now + DOG.safe; P.rollT = 0; P.rollDir = 1; P.speed = 18; G.got++; shake(0.9); burst(P.pos, 0xff6bd6, 30, 16);
     if (navigator.vibrate) try { navigator.vibrate([60, 40, 60]); } catch (x) {} toast2(`${f.name} hit you!`, 'var(--bad)'); NET.event({ k: 'spun', to: from, id: NET.id });
-  } else if (e.k === 'spun') { f.safe = now + DOG.safe; if (me) { G.score++; fovKick = 5; toast('Hit!', 'var(--good)'); toast2(`You got ${f.name}`, 'var(--accent)'); } }
+  } else if (e.k === 'spun') { f.safe = now + DOG.safe; if (me) { G.score++; if (phase !== 'fly') { UI.count($('resGrid').querySelector('b'), G.score); friendsBoard(); return; } fovKick = 5; toast('Hit!', 'var(--good)'); toast2(`You got ${f.name}`, 'var(--accent)'); } }
 }
-function dogSplash() { const lose = G.score > 0 && !run.ended; if (lose) G.score--; P.pos.y = 60; P.vy = 0; P.safe = performance.now() + 2000; clearTrail(); camCut(); toast(lose ? 'Splash! −1 hit' : 'Splash!', 'var(--cool)'); }
+function dogSplash() { P.pos.y = 60; P.vy = 0; P.safe = performance.now() + 2000; clearTrail(); camCut(); toast('Splash!', 'var(--cool)'); } // costs no hits: then the shooter's count and the other player's "Times hit" would never agree
 function dogEdge(now) { // past the edge the plane turns itself back to the middle
   const d = Math.hypot(P.pos.x, P.pos.z), f = fwdOf(P.yaw), r = rightOf(P.yaw), out = (f.x * P.pos.x + f.z * P.pos.z) / (d || 1); run.edge = d > DOG.R && (run.edge ? out > -0.75 : out > -0.2); if (!run.edge) return;
   C.turnInput = -(r.x * P.pos.x + r.z * P.pos.z) >= 0 ? 1 : -1; if (now - (run.edgeAt || -1e9) > 4000) { run.edgeAt = now; toast2('Edge of the arena, turning back', 'var(--cool)'); }
@@ -2284,7 +2284,7 @@ NET.init({
     f.net = { pos: new THREE.Vector3(a[0], clamp(a[1], 0, 400), a[2]), yaw: a[3], vy: clamp(a[4], -80, 80), turn: clamp(a[5], -1.5, 1.5), roll: clamp(a[6], -1, 1), speed: clamp(a[7], 0, 80), at: performance.now() }; f.score = Math.round(clamp(a[8], 0, 1e6)); f.done = a[9] === 1;
   },
   event(from, e) {
-    if (!run || !run.net || phase !== 'fly') return; const now = performance.now(); if (run.type === 'dog') return dogEvent(from, e, now);
+    if (!run || !run.net) return; const now = performance.now(); if (run.type === 'dog') return dogEvent(from, e, now); if (phase !== 'fly') return;
     if (e.k === 'hit' && e.to === NET.id) { if (run.wait > 0 || run.ended || now < P.safe) return; P.safe = now + 6000; P.rollT = 0; P.rollDir = 1; P.speed = 18; G.streak = 0; shake(0.7); toast2(`${NET.name(from)} got you!`, 'var(--bad)'); NET.event({ k: 'spun', to: from, id: NET.id }); }
     else if (e.k === 'spun' && e.to === NET.id) { G.score += 75; toast2(`Pew! ${NET.name(from)} rolls over, +75`, 'var(--accent)'); }
   },
