@@ -17,8 +17,8 @@
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="stylesheet" href="/shared/fonts.css?v=32">
-<link rel="stylesheet" href="/shared/ui.css?v=32">
+<link rel="stylesheet" href="/shared/fonts.css?v=33">
+<link rel="stylesheet" href="/shared/ui.css?v=33">
 <style>
 #sing{left:50%;bottom:calc(48px + var(--sb));translate:-50% 0;display:flex;flex-direction:column;align-items:center;gap:4px;width:max-content;max-width:calc(100vw - 32px);text-align:center;font-weight:700;font-size:26px;line-height:1.25}
 #sing .lbl{color:var(--gold);font-size:19px}#sing .lbl.go{color:var(--good)}#singLine{opacity:.95}#singLine i{font-style:normal}#singLine .ok{color:var(--good)}#singLine .no{color:var(--bad)}#singLine .on{color:var(--gold)}
@@ -97,7 +97,7 @@
     <details class="more">
       <summary>More ways to play</summary>
       <table>
-        <tr><td>“Shhhh”</td><td>Airbrake: slow down and hold your altitude.</td></tr>
+        <tr><td>“Shhhh”</td><td>Drop fast and slow down. You level off just above the water or land.</td></tr>
         <tr><td>Vibrato</td><td>Wobble your note to do a barrel roll.</td></tr>
         <tr><td>“Pew!”</td><td>Short, sharp syllables fire at balloons. “Pa,” “ta,” and “pow” work too.</td></tr>
         <tr><td>Altitude</td><td>Sing at your normal volume to fly level, louder to climb, softer to sink. Go silent and you glide down.</td></tr>
@@ -222,12 +222,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=32"></script>
-<script src="/vendor/three.min.js?v=32"></script>
-<script src="/shared/gfx.js?v=32"></script>
-<script src="/shared/ui.js?v=32"></script>
-<script src="/shared/player.js?v=32"></script>
-<script src="/shared/net.js?v=32"></script>
+<script src="/shared/safe.js?v=33"></script>
+<script src="/vendor/three.min.js?v=33"></script>
+<script src="/shared/gfx.js?v=33"></script>
+<script src="/shared/ui.js?v=33"></script>
+<script src="/shared/player.js?v=33"></script>
+<script src="/shared/net.js?v=33"></script>
 <script>
 (() => {
 'use strict';
@@ -925,10 +925,16 @@ function volToVy(x) {
   return 0;
 }
 function blendRef() { return VOWELS.reduce((s, v) => s + A.w[v] * (S.refV[v] ?? S.refDb), 0); }
+// "shhh" drops three times as fast as silence, then levels off 10 m above the water or land, so it never splashes you by itself.
+// It has to last a moment first: the hiss in a word or a pew only levels the plane
+function shhDrop() {
+  const f = fwdOf(P.yaw); let land = 0; for (const d of [0, 20, 40]) land = Math.max(land, hillAt(P.pos.x + f.x * d, P.pos.z + f.z * d));
+  return clamp((P.pos.y - land - 10) * 1.2, 0, 18);
+}
 function controls(now, dt) {
   C.dt = dt;
   if (S.mode === 'mic') {
-    C.brake = now - A.lastShh < 160;
+    C.brake = now - A.lastShh < 160; if (!C.brake) C.shhAt = 0; else C.shhAt = C.shhAt || A.lastShh;
     C.pitchActive = now - A.lastVoiced < 250;
     let ref = S.refDb;
     if (S.steer === 'vowel') {
@@ -955,7 +961,7 @@ function controls(now, dt) {
       // it drops readily as your voice tires but rises slowly and only a little, so it can't eat into your climb
       S.lvAdj = clamp(S.lvAdj + (A.dbS - refEff) * Math.min(1, dt / (A.dbS < refEff ? 20 : 60)), -6, 1.5);
     if (sounding) C.soundAt = now;
-    C.vyTarget = C.brake ? 0 : sounding ? volToVy(C.volX) : now - (C.soundAt || 0) < 400 ? 0 : -6; // a quick breath levels off instead of sinking
+    C.vyTarget = C.brake ? (A.lastShh - C.shhAt > 150 ? -shhDrop() : 0) : sounding ? volToVy(C.volX) : now - (C.soundAt || 0) < 400 ? 0 : -6; // a quick breath levels off instead of sinking
     if (EV.roll) startRoll(now);
     if (EV.fire) fire(now);
   } else {
@@ -1936,7 +1942,7 @@ function showResults() {
   if (tut) {
     $('resKind').textContent = 'First flight complete'; $('resTitle').textContent = 'You’re a pilot!';
     $('resStars').innerHTML = UI.stars(3); $('resStars').hidden = false; $('resBest').hidden = true; $('resGrid').innerHTML = '';
-    $('resNote').hidden = false; $('resNote').textContent = 'Next, try today’s Daily challenge, or Free Flight to chase a high score. Vibrato does a barrel roll and “shhh” is your airbrake.';
+    $('resNote').hidden = false; $('resNote').textContent = 'Next, try today’s Daily challenge, or Free Flight to chase a high score. Vibrato does a barrel roll and “shhh” drops you fast.';
     const lic = award('pilot'); if (lic) { $('resUnlock').hidden = false; $('resUnlock').textContent = `Badge earned: ${lic.icon} ${lic.name}`; }
     $('results').hidden = false; $('rClip').hidden = true; $('rClipTip').hidden = true; clipStop(); return;
   }
@@ -2199,13 +2205,16 @@ function friendsWait(dt, now) { // lined up in the air until every phone is read
   const b = Math.ceil(run.wait); run.wait -= dt; const a = Math.ceil(run.wait); if (a !== b && a > 0 && isFinite(a)) toast(String(a), 'var(--ink)'); if (run.wait <= 0) { run.wait = 0; toast('Go!', 'var(--good)'); }
   controls(now, dt); P.vy = 0; P.turn = 0; plane.position.copy(P.pos); plane.rotation.set(0, P.yaw, 0); plane.getObjectByName('prop').rotation.z += dt * 50; updateRings(0); if (run.type === 'free') run.ended = false;
 }
+function shotGap(s, f) { // how close a pew came to a friend's plane on its way since the last frame, so a slow phone can't skip past
+  const len = dv2.copy(s.m.position).sub(s.was).length() || 1; dv2.divideScalar(len); dv.copy(f.mesh.position).sub(s.was); return dv.addScaledVector(dv2, -clamp(dv.dot(dv2), 0, len)).length();
+}
 function friendShots() { // a pew that reaches a friend's plane rolls it over; their phone decides
-  for (const s of shots) { if (s.show || s.life <= 0) continue; const f = flying().find(q => q.mesh.visible && q.mesh.position.distanceTo(s.m.position) < 6.5); if (f) { s.life = 0; burst(f.mesh.position, 0xff6bd6, 30, 16); NET.event({ k: 'hit', to: f.id }); } }
+  for (const s of shots) { if (s.show || s.life <= 0) continue; const f = flying().find(q => q.mesh.visible && shotGap(s, q) < 8); if (f) { s.life = 0; burst(f.mesh.position, 0xff6bd6, 30, 16); NET.event({ k: 'hit', to: f.id }); } }
 }
 /* ---------------- dogfight: a mode for friends ---------------- */
 // Most hits in two minutes wins. Nobody is knocked out: a hit rolls you over, slows you down and leaves you safe for a moment.
 // A pew flies straight, so you have to aim. Only a heat seeker, picked up in the air, follows a plane. A barrel roll dodges both.
-const DOG = { secs: 120, R: 480, roof: 130, reload: 450, roll: 5000, safe: 3500, size: 5.5, back: 15000 }; // size: about half a wingspan, so a pew has to touch the plane
+const DOG = { secs: 120, R: 480, roof: 130, reload: 450, roll: 5000, safe: 3500, size: 7.5, back: 15000 }; // size: the plane plus 2 m, because a friend's plane is drawn 2 to 6 m behind where it really is (the connection delay)
 let pods = [], wall = null, sight = null, lock = null;
 const dogTex = (col, edge, inner) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); for (const [k, w] of [[edge, 18], [col, 9]]) { g.strokeStyle = k; g.lineWidth = w; g.beginPath(); g.arc(64, 64, 38, 0, 7); g.stroke(); g.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(64 + x * inner, 64 + y * inner); g.lineTo(64 + x * 54, 64 + y * 54); } g.stroke(); } return new THREE.CanvasTexture(c); };
 function dogParts() {
@@ -2244,8 +2253,8 @@ function dogHome(s, dt) {
 }
 function dogShots(now) { // the phone that fired decides if it touched, the phone that was hit decides if it was safe
   for (const s of shots) {
-    if (s.show || s.life <= 0) continue; const len = dv2.copy(s.m.position).sub(s.was).length() || 1; dv2.divideScalar(len);
-    const f = flying().find(q => { if (!q.here || now < q.safe || dodging(q)) return false; dv.copy(q.mesh.position).sub(s.was); const on = clamp(dv.dot(dv2), 0, len); return dv.addScaledVector(dv2, -on).length() < DOG.size; });
+    if (s.show || s.life <= 0) continue;
+    const f = flying().find(q => q.here && now >= q.safe && !dodging(q) && shotGap(s, q) < DOG.size);
     if (f) { s.life = 0; f.safe = now + 700; burst(f.mesh.position, 0xff6bd6, 40, 18); NET.event({ k: 'hit', to: f.id }); }
   }
 }
