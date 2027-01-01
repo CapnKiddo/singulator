@@ -971,7 +971,7 @@ function startRoll(now) {
   if (P.rollT >= 0 || now - P.lastRoll < (dog ? DOG.roll : 1500)) return;
   P.rollT = 0; P.lastRoll = now; P.rollDir = P.turn < -0.1 ? -1 : 1;
   if (dog) { G.tricks++; toast2('Barrel roll! Pews miss you', 'var(--gold)'); sfx.roll(); clipFlash('BARREL ROLL!', '#ffd84d'); return; }
-  G.tricks++; G.score += 50; toast2('Barrel roll +50', 'var(--gold)'); sfx.roll(); clipFlash('BARREL ROLL!', '#ffd84d');
+  G.tricks++; G.score += 50; toast2(run && run.type === 'race' ? 'Barrel roll!' : 'Barrel roll +50', 'var(--gold)'); sfx.roll(); clipFlash('BARREL ROLL!', '#ffd84d');
 }
 const EASE = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
@@ -979,7 +979,7 @@ function physics(dt) {
   P.vy += (C.vyTarget - P.vy) * Math.min(1, dt * 2.5);
   P.turn += (C.turnInput - P.turn) * Math.min(1, dt * 4);
   P.yaw -= P.turn * 0.9 * dt;
-  P.speed += ((C.brake ? 18 : 38) - P.speed) * Math.min(1, dt * 1.5);
+  P.speed += ((C.brake ? 18 : P.boost > performance.now() ? RACE.fast : 38) - P.speed) * Math.min(1, dt * 1.5);
   P.pos.addScaledVector(fwdOf(P.yaw), P.speed * dt);
   P.pos.y += P.vy * dt;
   const roof = run && run.type === 'dog' ? DOG.roof : 260; if (P.pos.y > roof) { P.pos.y = roof; P.vy = Math.min(P.vy, 0); }
@@ -1023,7 +1023,7 @@ function makeBalloon(pos) {
 function popBalloon(b, ram) {
   balloons.splice(balloons.indexOf(b), 1); scene.remove(b.g);
   burst(b.g.position, b.col, 50, 22); sfx.pop(); shake(0.4);
-  const pts = ram ? 75 : 150; G.score += pts; G.pops++;
+  const pts = ram ? 75 : 150; G.score += pts; G.pops++; if (run.type === 'race') return raceBoost('Pop! Speed boost');
   toast2(`${ram ? 'Ram' : 'Pop'} +${pts}`, 'var(--bad)');
 }
 function updateShots(dt, now) {
@@ -1122,7 +1122,7 @@ function spawnFree() {
     const mid = last.pos.clone().lerp(pos, 0.5).addScaledVector(rightOf(yaw), (rand() < 0.5 ? -1 : 1) * 6); mid.y += 2;
     makeBalloon(mid);
   }
-  const gold = rings.length > 2 && rand() < 0.15;
+  const gold = rings.length > 2 && run.type !== 'race' && rand() < 0.15;
   rings.push(makeRing(pos, yaw, gold ? { gold: true, label: '+3s', labelColor: '#ffd84d' } : {}));
 }
 function buildFree() {
@@ -1257,9 +1257,11 @@ function respawnAt(ring) {
 }
 const octFold = d => { let x = ((d % 12) + 12) % 12; return x > 6 ? x - 12 : x; };
 function resolve(ring, hit) {
+  if (run.type === 'race' && !hit) { G.total++; G.streak = 0; sfx.miss(); raceBack('Missed! Go again'); return; } // the hoop stays until you are through it
   rings.splice(rings.indexOf(ring), 1);
   ring.look = hit ? 0x7ee08a : 0xff5a4a; ringLook(ring, ring.look, hit ? 4 : 1.6, 1, 0);
   fading.push({ ring, t: 0 });
+  if (run.type === 'race') { raceHoop(ring); return; }
   if (ring.finish) { burst(ring.pos, 0x7ee08a, 120, 30); sfx.finish(); endRun(); return; }
   if (run.type === 'tut') { if (hit) { burst(ring.pos, 0xffb347, 60, 18); sfx.ring(880); fovKick = 7; lessonDone(); } else lessonRetry('Missed, try again'); return; }
   G.total++;
@@ -1276,7 +1278,8 @@ function resolve(ring, hit) {
 }
 function updateRings(dt) {
   const tmp = new THREE.Vector3();
-  for (const ring of [...rings]) {
+  if (run.type === 'race' && run.ended) return fadeRings(dt);
+  for (const ring of run.type === 'race' ? rings.slice(0, 1) : [...rings]) {
     tmp.subVectors(P.pos, ring.pos);
     const along = tmp.dot(ring.fwd);
     if (ring.prevAlong < 0 && along >= 0) {
@@ -1284,16 +1287,17 @@ function updateRings(dt) {
       const idx = rings.indexOf(ring);
       for (let k = 0; k < idx; k++) resolve(rings[0], false);
       if (run.ended) return;
-      resolve(ring, lateral < ring.r);
+      run.off = lateral / ring.r; resolve(ring, lateral < ring.r);
       break;
     }
     ring.prevAlong = along;
   }
   if (run.ended) return;
   const tgt = rings[0];
-  if (tgt && Math.hypot(tgt.pos.x - P.pos.x, tgt.pos.z - P.pos.z) > 650) {
+  if (tgt && Math.hypot(tgt.pos.x - P.pos.x, tgt.pos.z - P.pos.z) > (run.type === 'race' ? 350 : 650)) {
     G.streak = 0;
-    if (run.type === 'free' && !run.net) { buildFree(); toast('New course ahead', 'var(--cool)'); }
+    if (run.type === 'race') raceBack('Back on course');
+    else if (run.type === 'free' && !run.net) { buildFree(); toast('New course ahead', 'var(--cool)'); }
     else if (run.type === 'tut') lessonRetry('Let’s try that again');
     else { respawnAt(tgt); toast('Back on course', 'var(--cool)'); }
   }
@@ -1316,6 +1320,7 @@ function crash(land) { // into the sea, or into an island
   const say = land ? 'Crash!' : 'Splash!'; P.landSafe = performance.now() + 1500; burst(new THREE.Vector3(P.pos.x, land ? P.pos.y : 1, P.pos.z), land ? 0xffa45c : 0xcfe8ff, 80, 20); sfx.splash(); shake(1.4);
   if (run.type === 'free') { run.timeLeft = Math.max(0, run.timeLeft - 5); P.pos.y = 70; P.vy = 0; if (run.net || land) respawnAt(rings[0]); else buildFree(); toast(say + ' −5 s', 'var(--cool)'); }
   else if (run.type === 'dog') dogSplash();
+  else if (run.type === 'race') { P.pos.y = 70; if (rings[0]) raceBack(say + ' Go again'); }
   else if (run.type === 'tut') { P.pos.y = 70; P.vy = 0; run.waiting = false; lessonRetry(say + ' Try again'); }
   else { if (rings[0]) respawnAt(rings[0]); else P.pos.y = 70; toast(say + (S.mode === 'mic' ? ' Keep singing' : ''), 'var(--cool)'); }
 }
@@ -1483,11 +1488,12 @@ const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
 const tHintW = n => n > 1 ? 116 : 70;
 function hud() {
   if (run.type === 'free' || run.type === 'dog') { UI.put($('sTime'), fmtTime(Math.ceil(run.timeLeft))); $('sTime').classList.toggle('low', run.timeLeft < 10); }
+  else if (run.type === 'race') UI.put($('sTime'), fmtTime(run.ms / 1000));
   else if (run.type === 'tut') UI.put($('sTime'), `${Math.min(run.lesson + 1, LESSONS.length)}/${LESSONS.length}`);
   else if (run.type === 'song') UI.put($('sTime'), `${G.total}/${run.song.notes.length}`);
   else { const done = run.song.notes.length - rings.filter(r => !r.finish).length; UI.put($('sTime'), `${done}/${run.song.notes.length}`); }
-  if (UI.put($('sScore'), G.score)) UI.bump($('sScore')); UI.put($('sStreak'), run.type === 'dog' ? G.got : G.streak);
-  UI.put($('sRings'), `${G.hit}/${G.total}`); UI.put($('sAlt'), Math.round(P.pos.y));
+  if (UI.put($('sScore'), run.type === 'race' ? run.place : G.score)) UI.bump($('sScore')); UI.put($('sStreak'), run.type === 'dog' ? G.got : G.streak);
+  UI.put($('sRings'), `${G.hit}/${run.type === 'race' ? RACE.hoops : G.total}`); UI.put($('sAlt'), Math.round(P.pos.y));
   if (run.type === 'song') { $('target').hidden = true; songHud(); return; }
   UI.put($('vy'), (P.vy >= 0 ? '+' : '') + P.vy.toFixed(0));
   $('brake').classList.toggle('on', !!C.brake);
@@ -1544,7 +1550,7 @@ function showHud(on) {
   $('touch').hidden = !(on && touchMode);
   if (on && touchMode) { $('pitch').hidden = true; $('right').hidden = true; }
   const dog = !!run && run.type === 'dog'; $('roll').hidden = !S.tricks; $('fire').hidden = !S.tricks && !dog;
-  $('sRings').parentNode.hidden = dog; $('sScore').nextElementSibling.textContent = dog ? 'Hits' : 'Score'; $('sStreak').nextElementSibling.textContent = dog ? 'Times hit' : 'Streak';
+  $('sRings').parentNode.hidden = dog; $('sScore').nextElementSibling.textContent = dog ? 'Hits' : run && run.type === 'race' ? 'Place' : 'Score'; $('sStreak').nextElementSibling.textContent = dog ? 'Times hit' : 'Streak';
   $('sTimeLbl').textContent = run && run.type === 'course' ? 'Course' : run && run.type === 'song' ? 'Notes' : run && run.type === 'tut' ? 'Lesson' : 'Time';
   if (!on) { $('crewHud').hidden = true; $('target').hidden = true; }
   if (!$('coach').hidden) coachPos();
@@ -1902,14 +1908,15 @@ function startRun(id, net) {
   sfxInit(); if (SFX.ctx) SFX.ctx.resume();
   hideOverlays();
   Object.assign(G, { score: 0, streak: 0, best: 0, hit: 0, total: 0, crashes: 0, tune: 0, perfect: 0, pops: 0, tricks: 0, shots: 0, marks: [], got: 0 });
-  P.vy = 0; P.turn = 0; P.speed = 38; P.rollT = -1; P.pos.y = 70; if (net) { P.pos.set(0, 70, 0); P.yaw = 0; P.safe = 0; }
+  P.vy = 0; P.turn = 0; P.speed = 38; P.rollT = -1; P.boost = 0; P.pos.y = 70; if (net) { P.pos.set(0, 70, 0); P.yaw = 0; P.safe = 0; }
   if (id === 'free') run = { type: 'free', id, key: id, timeLeft: PARTY.on ? 60 : FREE_SECONDS, ended: false };
   else if (id === 'dog') run = { type: 'dog', id, key: id, timeLeft: DOG.secs, ended: false };
+  else if (id === 'race') run = { type: 'race', id, key: id, ms: 0, place: '–', gone: [], held: 0, ended: false };
   else if (id === 'tut') run = { type: 'tut', id, key: id, lesson: 0, ended: false };
   else if (id === 'daily') { const song = dailySong(net ? net.day : undefined); run = { type: 'course', id, key: 'daily:' + song.day, daily: true, song, ended: false }; }
   else run = { type: 'song', id, key: 'song:' + id, song: SONGS.find(s => s.id === id), ended: false };
   run.party = PARTY.on; if (net) { run.net = net; run.wait = Infinity; run.rand = seeded(net.seed); } ghostStart(); coach(null); setSky(run.type === 'dog' ? 'day' : run.song && run.song.sky || 'sunset', !!(run.song && run.song.snow)); clearTrail(); camCut(); snow.visible = !!(run.song && run.song.snow);
-  if (run.type === 'free') buildFree(); else if (run.type === 'dog') clearWorld(); else if (run.type === 'tut') placeLesson(); else if (run.type === 'song') buildSong(run.song); else buildCourse(run.song);
+  if (run.type === 'free') buildFree(); else if (run.type === 'race') buildRace(); else if (run.type === 'dog') clearWorld(); else if (run.type === 'tut') placeLesson(); else if (run.type === 'song') buildSong(run.song); else buildCourse(run.song);
   if (net) { friendsStart(net); clearRings(true); } else hideFriends(); if (run.type === 'dog') dogStart(net);
   phase = 'fly'; layoutStrip(); showHud(true); syncPause(); clipStart();
   if (net) { toast('Get ready', 'var(--ink)'); NET.status('ready'); }
@@ -1934,6 +1941,7 @@ function showResults() {
     $('results').hidden = false; $('rClip').hidden = true; $('rClipTip').hidden = true; clipStop(); return;
   }
   if (run.type === 'dog') { dogResults(); return; }
+  if (run.type === 'race') { raceResults(); return; }
   const starsBefore = totalStars();
   const song = run.type === 'song', course = song || run.type === 'course', n = course ? run.song.notes.length : 0;
   const frac = course ? G.hit / n : 0;
@@ -2166,7 +2174,7 @@ function hideFriends() { dogClear(); friends.forEach(f => { f.mesh.visible = fal
 const flying = () => friends.filter(f => f.id !== null);
 function friendsStart(net) {
   hideFriends(); let i = 0; const ids = net.grid, off = rightOf(0);
-  for (const p of NET.players) { if (p.id === NET.id || !ids.includes(p.id)) continue; const f = friends[i++] || newFriend(); Object.assign(f, { id: p.id, name: NET.name(p.id), color: p.color, net: null, score: 0, hit: 0, done: false, roll: 0, safe: 0, here: false, yaw: 0, vy: 0, turn: 0 }); f.trim.color.setHex(p.color); f.body.color.setHex(0xf3efe6); f.tag = NET.tag(f.name, '#ffffff', 13); scene.add(f.tag); f.tag.visible = false; }
+  for (const p of NET.players) { if (p.id === NET.id || !ids.includes(p.id)) continue; const f = friends[i++] || newFriend(); Object.assign(f, { id: p.id, name: NET.name(p.id), color: p.color, net: null, score: 0, hit: 0, done: false, told: false, roll: 0, safe: 0, here: false, yaw: 0, vy: 0, turn: 0 }); f.trim.color.setHex(p.color); f.body.color.setHex(0xf3efe6); f.tag = NET.tag(f.name, '#ffffff', 13); scene.add(f.tag); f.tag.visible = false; }
   const me = NET.players.find(p => p.id === NET.id); if (me && me.color !== planeTrim.color.getHex()) { repaint = true; planeTrim.color.setHex(me.color); }
   P.pos.addScaledVector(off, (ids.indexOf(NET.id) - (ids.length - 1) / 2) * 11); $('crewHud').hidden = false; run.boardAt = 0;
 }
@@ -2179,10 +2187,11 @@ function friendsTick(dt, now) {
     f.roll = Math.abs(n.roll - f.roll) > 0.6 ? n.roll : f.roll + (n.roll - f.roll) * Math.min(1, dt * 12); f.mesh.rotation.set(Math.atan2(f.vy, 38) * 0.8, f.yaw, -f.turn * 0.8 - f.roll * Math.PI * 2);
     f.mesh.getObjectByName('prop').rotation.z += dt * 50; f.tag.position.copy(f.mesh.position); f.tag.position.y += 4; const s = clamp(f.mesh.position.distanceTo(camera.position) / 60, 0.5, 3); f.tag.scale.set(13 * s, 13 * 96 / 512 * s, 1);
   }
-  if (now - run.boardAt > 300) { run.boardAt = now; if (phase === 'results') friendsBoard(); else if (phase === 'fly') { $('crewHud').replaceChildren(...friendRank().map(r => { const d = document.createElement('div'), i = document.createElement('i'), b = document.createElement('b'); i.style.background = '#' + r.color.toString(16).padStart(6, '0'); b.textContent = r.score; d.className = r.me ? 'me' : ''; d.append(i, r.me ? 'You' : r.name, b); return d; })); } }
+  if (now - run.boardAt > 300) { run.boardAt = now; if (phase === 'results') friendsBoard(); else if (phase === 'fly') { $('crewHud').replaceChildren(...friendRank().map(r => { const d = document.createElement('div'), i = document.createElement('i'), b = document.createElement('b'); i.style.background = '#' + r.color.toString(16).padStart(6, '0'); b.textContent = run.type === 'race' ? raceText(r.score) : r.score; d.className = r.me ? 'me' : ''; d.append(i, r.me ? 'You' : r.name, b); return d; })); } }
 }
-const friendRank = () => [{ me: true, name: 'You', color: planeTrim.color.getHex(), score: G.score, done: phase === 'results' || run.ended }, ...flying()].sort((a, b) => b.score - a.score);
+const friendRank = () => [{ me: true, name: 'You', color: planeTrim.color.getHex(), score: G.score, done: phase === 'results' || run.ended }, ...flying(), ...(run.gone || [])].sort((a, b) => b.score - a.score);
 function friendsBoard() {
+  if (run.type === 'race') return raceBoard();
   const L = friendRank(), wait = L.some(r => !r.done), top = L.filter(r => r.score === L[0].score), kind = $('resKind'); kind.textContent = wait ? 'Your friends are still flying' : top.length > 1 ? 'It’s a tie at the top' : L[0].me ? 'You win!' : `${L[0].name} wins`;
   $('resBoard').innerHTML = L.map((r, i) => `<div><span>${i + 1}. ${esc(r.name)}${r.done ? '' : ', still flying'}</span><b>${r.score}</b></div>`).join('');
 }
@@ -2276,16 +2285,52 @@ function dogResults() {
   sight.visible = lock.visible = false; plane.visible = true; $('resTitle').textContent = 'Dogfight'; $('resStars').hidden = $('resBest').hidden = true; netResults();
   showCells([['Hits', G.score], ['Times hit', G.got], ['Pews', G.shots], ['Barrel rolls', G.tricks], ['Crashes', G.crashes]]);
 }
+/* ---------------- hoop race: a mode for friends ---------------- */
+// The same hoops for everyone, and the first through all of them wins. A missed hoop has to be flown again, so nobody can skip one.
+// Every plane flies at the same speed, so the middle of a hoop and balloons give a short boost: clean flying is what wins.
+// G.score carries how far you are (hoops * 1000, plus how near the next one is) and, once finished, RACE.done minus the time, so the highest is always ahead.
+const RACE = { hoops: 15, fast: 54, boost: 1500, hold: 1500, grace: 30, most: 300, done: 900000, fin: 600000 };
+function buildRace() {
+  clearWorld(); const start = P.pos.clone().addScaledVector(fwdOf(P.yaw), 130); rings.push(makeRing(start, P.yaw)); while (rings.length < RACE.hoops) spawnFree();
+  const l = rings.pop(); rings.push(makeRing(l.pos, l.yaw, { r: RING_R * 1.5, finish: true, label: 'FINISH', labelColor: '#7ee08a' })); removeRing(l); clearRings(true);
+}
+function raceBoost(msg) { P.boost = performance.now() + RACE.boost; fovKick = 7; toast2(msg, 'var(--gold)'); }
+function raceBack(msg) { // in front of the hoop you still need. The short wait makes sure this never gets you there sooner
+  const now = performance.now(); respawnAt(rings[0]); P.speed = 0; P.rollT = -1; P.boost = 0; P.safe = now + 3500; run.held = now + RACE.hold; run.redo = true; toast(msg, 'var(--bad)');
+}
+function raceHoop(ring) {
+  G.total++; G.hit++; G.streak++; G.best = Math.max(G.best, G.streak);
+  if (ring.finish) { run.ms = Math.min(performance.now() - run.goAt, RACE.most * 1000); run.through = true; G.score = RACE.done - Math.round(run.ms); burst(ring.pos, 0x7ee08a, 120, 30); sfx.finish(); toast('Finished!', 'var(--good)'); endRun(); return; }
+  burst(ring.pos, 0xffb347, 40, 16); sfx.ring(880 * (1 + (G.streak % 4) * 0.125)); toast(`${G.hit} of ${RACE.hoops}`, 'var(--good)'); if (run.off < 0.5 && !run.redo) raceBoost('Right in the middle, boost!'); else fovKick = 5; run.redo = false; // no boost for a hoop you were lined up for
+}
+function raceTick(now) {
+  if (!run.goAt) run.goAt = now; if (run.ended) return; run.ms = now - run.goAt;
+  G.score = G.hit * 1000 + Math.round(999 * clamp(1 - rings[0].pos.distanceTo(P.pos) / 400, 0, 1));
+  for (const f of flying()) if (f.score >= RACE.fin && !f.told) { f.told = true; toast2(`${f.name} is through! ${run.lastAt ? 'Keep going' : RACE.grace + ' seconds left'}`, 'var(--gold)'); run.lastAt = run.lastAt || now + RACE.grace * 1000; }
+  if (now > (run.placeAt || 0)) { run.placeAt = now + 300; const n = friendRank().findIndex(r => r.me) + 1; run.place = n + (['st', 'nd', 'rd'][n - 1] || 'th'); }
+  const left = Math.min(run.lastAt || 1e12, run.goAt + RACE.most * 1000) - now, s = Math.ceil(left / 1000); if (s <= 5 && s > 0 && s !== run.beep) { run.beep = s; toast(String(s), 'var(--ink)'); sfx.beep(); }
+  if (left <= 0) { toast('Time!', 'var(--gold)'); endRun(); } else if (!flying().length && !run.gone.length) { toast('Everyone else left', 'var(--cool)'); endRun(); }
+}
+const raceTime = ms => { const c = Math.round(ms / 10); return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`; };
+const raceText = v => v >= RACE.fin ? raceTime(RACE.done - v) : `${Math.min(RACE.hoops, Math.floor(v / 1000))}/${RACE.hoops}`;
+function raceBoard() { // the winner is known as soon as someone is through, even with others still in the air
+  const L = friendRank(), a = L[0], won = a.score >= RACE.fin; $('resKind').textContent = won ? L[1] && L[1].score === a.score ? 'A dead heat!' : a.me ? 'You win!' : `${a.name} wins` : L.length < 2 ? 'Everyone else left' : L.some(r => !r.done) ? 'Your friends are still flying' : a.me ? 'You got the furthest' : `${a.name} got the furthest`;
+  $('resBoard').innerHTML = L.map((r, i) => `<div><span>${i + 1}. ${esc(r.name)}${r.done || r.score >= RACE.fin ? '' : ', still flying'}</span><b>${raceText(r.score)}</b></div>`).join('');
+}
+function raceResults() {
+  $('resTitle').textContent = 'Hoop race'; $('resStars').hidden = $('resBest').hidden = true; netResults();
+  showCells([['Hoops', G.hit], ['Time', run.through ? raceTime(run.ms) : '–'], ['Misses', G.total - G.hit], ['Best streak', G.best], ['Balloons', G.pops], ['Barrel rolls', G.tricks], ['Crashes', G.crashes]]);
+}
 $('mFriends').onclick = () => { sfxInit(); NET.open(); };
 NET.init({
   letter: 'F', path: '/flight/', other: { letter: 'R', path: '/racing/' }, size: SIZE, courseWord: 'What to fly', startWord: 'Start flying', invite: 'Fly with me in Flight Singulator! You steer a plane with your voice.',
-  courses: () => [{ id: 'free', name: `Free Flight, ${FREE_SECONDS} s` }, { id: 'daily', name: dailySong().name }, { id: 'dog', name: 'Dogfight, 2 min' }], color: () => planeTrim.color.getHex(), toast: m => toast2(m, 'var(--bad)'),
+  courses: () => [{ id: 'free', name: `Free Flight, ${FREE_SECONDS} s` }, { id: 'daily', name: dailySong().name }, { id: 'race', name: `Hoop race, ${RACE.hoops} hoops` }, { id: 'dog', name: 'Dogfight, 2 min' }], color: () => planeTrim.color.getHex(), toast: m => toast2(m, 'var(--bad)'),
   open() { if (run && run.net) { run = null; clearWorld(); } hideFriends(); if (phase !== 'menu') { phase = 'menu'; showHud(false); clearTrail(); coach(null); setSky('sunset'); snow.visible = false; clipDiscard(); clearIdle(); } hideOverlays(); clearToasts(); },
   back: () => showMenu(),
   setup: (course, ids) => ({ day: localDay(), seed: Math.floor(Math.random() * 1e9), grid: ids }),
-  valid: (c, ids) => /^\d{4}-\d\d-\d\d$/.test(c.day) && Number.isInteger(c.seed) && Array.isArray(c.grid) && c.grid.length <= 6 && c.grid.every(v => ids.includes(v)) && c.grid.includes(NET.id) && ['free', 'daily', 'dog'].includes(c.course),
+  valid: (c, ids) => /^\d{4}-\d\d-\d\d$/.test(c.day) && Number.isInteger(c.seed) && Array.isArray(c.grid) && c.grid.length <= 6 && c.grid.every(v => ids.includes(v)) && c.grid.includes(NET.id) && ['free', 'daily', 'dog', 'race'].includes(c.course),
   start(cfg) {
-    const s = cfg.course === 'daily' ? dailySong(cfg.day) : null; goFull(); sfxInit(); (function go() { if (UI.busy) return void setTimeout(go, 100); UI.wipe(s ? s.name : cfg.course === 'dog' ? 'Dogfight' : 'Free Flight', cfg.course === 'dog' ? 'Most hits in 2 minutes wins' : `${NET.players.length} friends, highest score wins`, () => { if (NET.room) startRun(cfg.course, cfg); else showMenu(); }); })();
+    const s = cfg.course === 'daily' ? dailySong(cfg.day) : null; goFull(); sfxInit(); (function go() { if (UI.busy) return void setTimeout(go, 100); UI.wipe(s ? s.name : cfg.course === 'dog' ? 'Dogfight' : cfg.course === 'race' ? 'Hoop race' : 'Free Flight', cfg.course === 'race' ? `First through all ${RACE.hoops} hoops wins` : cfg.course === 'dog' ? 'Most hits in 2 minutes wins' : `${NET.players.length} friends, highest score wins`, () => { if (NET.room) startRun(cfg.course, cfg); else showMenu(); }); })();
   },
   go() { if (run && run.net) run.wait = 3.4; },
   snapshot: () => run && run.net && (phase === 'fly' || phase === 'results') ? packPlane() : null,
@@ -2296,9 +2341,9 @@ NET.init({
   event(from, e) {
     if (!run || !run.net) return; const now = performance.now(); if (run.type === 'dog') return dogEvent(from, e, now); if (phase !== 'fly') return;
     if (e.k === 'hit' && e.to === NET.id) { if (run.wait > 0 || run.ended || now < P.safe) return; P.safe = now + 6000; P.rollT = 0; P.rollDir = 1; P.speed = 18; G.streak = 0; shake(0.7); toast2(`${NET.name(from)} got you!`, 'var(--bad)'); NET.event({ k: 'spun', to: from, id: NET.id }); }
-    else if (e.k === 'spun' && e.to === NET.id) { G.score += 75; toast2(`Pew! ${NET.name(from)} rolls over, +75`, 'var(--accent)'); }
+    else if (e.k === 'spun' && e.to === NET.id) { if (run.type === 'race') return toast2(`Pew! ${NET.name(from)} rolls over`, 'var(--accent)'); G.score += 75; toast2(`Pew! ${NET.name(from)} rolls over, +75`, 'var(--accent)'); }
   },
-  left(id) { const f = flying().find(q => q.id === id); if (!f || !run || !run.net) return; if (phase === 'fly') toast2(`${f.name} left the flight`, 'var(--cool)'); if (f.tag) { scene.remove(f.tag); f.tag = null; } f.mesh.visible = false; f.id = null; if (phase === 'results') friendsBoard(); },
+  left(id) { const f = flying().find(q => q.id === id); if (!f || !run || !run.net) return; if (phase === 'fly') toast2(`${f.name} left the flight`, 'var(--cool)'); if (run.gone && f.score >= RACE.fin) run.gone.push({ name: f.name, color: f.color, score: f.score, done: true }); if (f.tag) { scene.remove(f.tag); f.tag = null; } f.mesh.visible = false; f.id = null; if (phase === 'results') friendsBoard(); },
   closed(inGame) { if (!inGame || !run || !run.net) return; for (const f of flying()) { if (f.tag) { scene.remove(f.tag); f.tag = null; } f.mesh.visible = false; f.id = null; } if (run.wait > 3.4) run.wait = 3.4; if (phase === 'results') { friendsBoard(); $('rRetry').hidden = true; } }
 });
 
@@ -2323,7 +2368,7 @@ function frame(now) {
   else if (phase === 'fly') {
     ghostTick(dt);
     if (run.type === 'song') songTick(dt, now); else {
-    controls(now, dt); if (run.type === 'tut' && run.hold) { P.vy = 0; P.turn *= 0.5; } if (run.type === 'dog') dogEdge(now); physics(dt); updateRings(dt); updateShots(dt, now); tutTick(); if (run.type === 'dog') dogTick(dt, now); }
+    controls(now, dt); if (run.type === 'tut' && run.hold) { P.vy = 0; P.turn *= 0.5; } if (run.type === 'dog') dogEdge(now); if (now < run.held) P.speed = P.vy = P.turn = 0; physics(dt); updateRings(dt); updateShots(dt, now); tutTick(); if (run.type === 'dog') dogTick(dt, now); else if (run.type === 'race') raceTick(now); }
     if (run.type === 'free' && !run.ended) { const before = Math.ceil(run.timeLeft); run.timeLeft -= dt; if (run.timeLeft <= 5 && Math.ceil(run.timeLeft) < before) sfx.beep(); if (run.timeLeft <= 0) { run.timeLeft = 0; endRun(); } }
   } else if (phase !== 'pause') {
     idleYaw += dt * 0.12; P.yaw = idleYaw; P.vy = 0; P.turn += (-0.32 - P.turn) * Math.min(1, dt * 2);
