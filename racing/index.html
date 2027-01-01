@@ -10,8 +10,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="/shared/fonts.css?v=21">
-<link rel="stylesheet" href="/shared/ui.css?v=21">
+<link rel="stylesheet" href="/shared/fonts.css?v=22">
+<link rel="stylesheet" href="/shared/ui.css?v=22">
 <style>
 :root{--deep:20,12,30;--accent:#ff6a3d;--on:#1e0904}
 .run,.badge{background:rgba(62,40,78,.9)}.run.daily{background:#8a3a14}
@@ -226,12 +226,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=21"></script>
-<script src="/vendor/three.min.js?v=21"></script>
-<script src="/shared/gfx.js?v=21"></script>
-<script src="/shared/ui.js?v=21"></script>
-<script src="/shared/player.js?v=21"></script>
-<script src="/shared/net.js?v=21"></script>
+<script src="/shared/safe.js?v=22"></script>
+<script src="/vendor/three.min.js?v=22"></script>
+<script src="/shared/gfx.js?v=22"></script>
+<script src="/shared/ui.js?v=22"></script>
+<script src="/shared/player.js?v=22"></script>
+<script src="/shared/net.js?v=22"></script>
 <script>
 (() => {
 'use strict';
@@ -969,7 +969,7 @@ function fire(now) {
   addShot(player, tgt, false);
   if (run.net) NET.event({ k: 'pew', to: tgt ? tgt.id : 0 });
 }
-const seekMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: seekTex(), fog: false, depthTest: false, transparent: true, color: new THREE.Color(1.9, 1.9, 1.9) })); seekMark.visible = false; seekMark.renderOrder = 9; scene.add(seekMark);
+const seekMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: seekTex(), fog: false, depthTest: false, transparent: true, opacity: 0.6, color: new THREE.Color(1.9, 1.9, 1.9) })); seekMark.visible = false; seekMark.renderOrder = 9; scene.add(seekMark);
 function showLock() { // the sight sits on the car your heat seeker would go for
   const t = G.seek && !player.fin ? seekTarget() : null; seekMark.visible = !!t; if (!t) return;
   at(t.prog, t.d, sp); seekMark.position.copy(sp.pos); seekMark.position.y += 1; seekMark.scale.setScalar(2.8 + (t.prog - player.prog) * 0.035);
