@@ -10,8 +10,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="/shared/fonts.css?v=22">
-<link rel="stylesheet" href="/shared/ui.css?v=22">
+<link rel="stylesheet" href="/shared/fonts.css?v=23">
+<link rel="stylesheet" href="/shared/ui.css?v=23">
 <style>
 :root{--deep:20,12,30;--accent:#ff6a3d;--on:#1e0904}
 .run,.badge{background:rgba(62,40,78,.9)}.run.daily{background:#8a3a14}
@@ -107,7 +107,7 @@
     </div>
     <div class="btns"><button class="go big" id="btnVowel">Start your engine</button><button class="go alt" id="btnKb" style="min-height:66px;border-radius:18px">Play with keyboard</button></div>
     <p id="micErr" class="tip warn" hidden></p>
-    <p class="tip">The game learns your voice in about a minute. Find a quiet room first.</p>
+    <p class="tip" id="firstTip">The game learns your voice in about a minute. Find a quiet room first.</p>
     <p class="tip" id="mobileTip" hidden>Hold your phone a forearm’s length away and keep it there. Turn it sideways for the widest view.</p>
     <details class="more">
       <summary>More ways to drive</summary>
@@ -178,7 +178,7 @@
     <div class="tabs" id="tabs" role="tablist"><button class="tab" data-tab="race">Race</button><button class="tab" data-tab="paint">Paint</button><button class="tab" data-tab="voice">Controls</button><div class="tabBar"></div></div>
     <section class="pane" id="pane-race"><div class="rail" id="raceRail"><div class="in" id="trackList"></div><button class="run" id="mFriends"><i><svg viewBox="0 0 200 72" preserveAspectRatio="xMidYMid slice"><rect width="200" height="72" fill="#2f7fb8"/><path d="M0 72L70 18H130L200 72Z" fill="#33303f"/><path d="M99 22h2v10h-2zM98 40h4v14h-4zM97 62h6v10h-6z" fill="#fff"/><g stroke="#17121f" stroke-width="2"><path d="M44 62v-9l6-9h20l6 9v9z" fill="#ff6a3d"/><path d="M122 62v-9l6-9h20l6 9v9z" fill="#ffd84d"/><path d="M88 34v-5l4-5h14l4 5v5z" fill="#7ee08a"/></g></svg></i><b>Race friends</b><span class="diff">Each on their own phone</span><div class="meta"><span>2 to 6 players</span></div></button></div></section>
     <section class="pane" id="pane-paint" hidden><p class="tip">Win for three stars, second for two, third for one. Stars unlock new paint.</p><div class="paints" id="paintList"></div></section>
-    <section class="pane" id="pane-voice" hidden><h2 id="menuSteer" style="margin-left:var(--sl)"></h2><p class="tip" id="voiceTip"></p><div class="btns"><button class="go small" id="mVoice" hidden>Drive with your voice</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button><button class="go alt small" id="mSwitch"></button></div></section>
+    <section class="pane" id="pane-voice" hidden><h2 id="menuSteer" style="margin-left:var(--sl)"></h2><p class="tip" id="voiceTip"></p><div class="btns"><button class="go small" id="mVoice" hidden>Drive with your voice</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button><button class="go alt small" id="mSwitch"></button><button class="go alt small" id="mSet">Settings</button></div></section>
   </div>
 </div>
 
@@ -207,7 +207,7 @@
       <div class="set"><label for="setClimb">Volume sensitivity</label><input id="setClimb" type="range" min="0.5" max="3" step="0.05"><output id="oClimb"></output></div>
       <div class="set"><label for="setAutoLv">Follow my volume</label><input id="setAutoLv" type="checkbox" checked><output id="oLv"></output></div>
       <div class="set"><label for="setInv">Swap left and right</label><input id="setInv" type="checkbox"><output></output></div>
-      <div class="set"><label for="setSound">Sound (M)</label><input id="setSound" type="checkbox"><output></output></div>
+      <div class="set"><label for="setSound">Sound<span id="keyM"> (M)</span></label><input id="setSound" type="checkbox"><output></output></div>
       <div class="set"><label for="setLearn">Keep learning my voice</label><input id="setLearn" type="checkbox"><output></output></div>
       <div class="set"><label for="setTricks">Voice tricks</label><input id="setTricks" type="checkbox" checked><output></output></div>
     </div>
@@ -226,12 +226,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=22"></script>
-<script src="/vendor/three.min.js?v=22"></script>
-<script src="/shared/gfx.js?v=22"></script>
-<script src="/shared/ui.js?v=22"></script>
-<script src="/shared/player.js?v=22"></script>
-<script src="/shared/net.js?v=22"></script>
+<script src="/shared/safe.js?v=23"></script>
+<script src="/vendor/three.min.js?v=23"></script>
+<script src="/shared/gfx.js?v=23"></script>
+<script src="/shared/ui.js?v=23"></script>
+<script src="/shared/player.js?v=23"></script>
+<script src="/shared/net.js?v=23"></script>
 <script>
 (() => {
 'use strict';
@@ -1282,7 +1282,7 @@ function finishStep(now) {
       S.pewJump = clamp(0.6 * median(fr.map(b => b.jump)), 6, 9); // capped so a pew on top of a hum still fires
       S.pewMin = clamp(0.6 * median(fr.map(b => b.height)), 8, 15);
       S.pewDur = clamp(1.8 * median(fr.map(b => b.dur)), 300, 700);
-    } else { S.pewJump = 10; S.pewMin = 14; S.pewDur = 450; CAL.warn = 'Didn’t catch your pews. Re-record “Pew” on the check screen.'; }
+    } else { S.pewJump = 10; S.pewMin = 14; S.pewDur = 450; CAL.warn = 'Didn’t catch your pews. Re-record “Pew” below.'; }
   } else {
     const mdb = fr.length ? median(fr.map(f => f.db)) : null, take = takeOf(fr), alike = take && soundsLike(key, take);
     if (alike && (CAL.tries[key] = (CAL.tries[key] || 0) + 1) <= 2) {
@@ -1325,7 +1325,7 @@ function finishStep(now) {
   A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; S.lvAdj = 0;
   CAL.saved = null; saveProfile(); SAFE.keep();
   if (CAL.full || CAL.single) showCheck(); else showMenu();
-  if (warn) toast2(warn, 'var(--bad)');
+  if (warn && phase === 'check') { $('ckMic').hidden = false; $('ckMic').textContent = warn; } else if (warn) toast2(warn, 'var(--bad)');
   if (alikeMsg) $('ckTestTxt').textContent = alikeMsg;
 }
 const VOWEL_OF = { aah: 'aah', soft: 'aah', vloud: 'aah', ooo: 'ooo', oooL: 'ooo', eee: 'eee', eeeL: 'eee' };
@@ -1584,7 +1584,13 @@ function syncPause() {
   $('oComp').textContent = S.comp ? `${S.slope.toFixed(2)}/dB` : 'off'; $('oLv').textContent = S.autoLv ? `${S.lvAdj >= 0 ? '+' : ''}${S.lvAdj.toFixed(1)} dB` : 'off'; $('oBias').textContent = S.autoC ? `${S.bias >= 0 ? '+' : ''}${S.bias.toFixed(1)} st` : 'off';
   $('calInfo').textContent = !mic ? IS_TOUCH ? 'You accelerate by yourself. ◀ ▶ steer, Drift brakes or drifts, Pew fires, Nitro boosts.' : '↑ gas, ← → steer, Shift drifts or brakes, Space fires, N uses nitro.' : S.steer === 'vowel' ? `Vowel steering. Room noise: ${S.floorDb.toFixed(0)} dB.` : `Pitch steering. Your range is ${noteName(S.low)} to ${noteName(S.high)}, so straight ahead is ${noteName(S.center)}.`;
 }
+function openSettings() { // the pause sheet, from the menu
+  syncPause(); $('pauseTitle').textContent = 'Settings'; $('btnResume').textContent = 'Done'; $('btnRestart').hidden = $('btnQuit').hidden = true; $('pause').hidden = false;
+}
+$('mSet').onclick = openSettings;
 function togglePause() {
+  if (phase === 'menu') { $('pause').hidden = true; return; } // closing the settings
+  $('btnResume').textContent = 'Resume'; $('btnQuit').hidden = false;
   $('pauseTitle').textContent = run && run.net ? 'The race is still on' : 'Paused'; $('btnRestart').hidden = !!(run && run.net); $('btnQuit').textContent = run && run.net ? 'Leave race' : 'Garage';
   if (run && run.net) { if (phase === 'race') { const p = $('pause'); p.hidden = !p.hidden; if (!p.hidden) syncPause(); else { layoutStrip(); showHud(true); refreshSigns(); } } return; } // friends keep driving, so nothing stops
   if (phase === 'race') { phase = 'pause'; clearToasts(); syncPause(); $('pause').hidden = false; }
@@ -1596,7 +1602,7 @@ $('mSwitch').onclick = () => { const next = S.steer === 'vowel' ? 'pitch' : 'vow
 let micBusy = false;
 async function startMic(steer) {
   if (micBusy) return; micBusy = true; sfxInit(); const m = $('micErr'), slow = setTimeout(() => { m.hidden = false; m.textContent = 'Tap “Allow” so the game can hear you.'; }, 700);
-  try { await initMic(); m.hidden = true; S.mode = 'mic'; hideOverlays(); startCalib(steer, !!S.cal[steer]); }
+  try { await initMic(); m.hidden = true; S.mode = 'mic'; store.set('hand', false); hideOverlays(); startCalib(steer, !!S.cal[steer]); }
   catch (e) { hideOverlays(); $('intro').hidden = false; phase = 'menu'; m.hidden = false; m.textContent = SAFE.micError(e); m.scrollIntoView({ block: 'nearest' }); }
   finally { clearTimeout(slow); micBusy = false; }
 }
@@ -1609,8 +1615,8 @@ async function micLost() { // it stopped in the middle of things: get it back qu
   try { await initMic(); if (phase === 'calib') enterStep(performance.now(), true); toast2('Microphone is back', 'var(--good)'); }
   catch (e) { if (phase === 'race' && !run.net) togglePause(); SAFE.notice('mic', SAFE.micError(e), [['Try again', micLost], [IS_TOUCH ? 'Use touch controls' : 'Use the keyboard', byHand]]); }
 }
-$('btnVowel').onclick = () => startMic('vowel'); $('btnPitch').onclick = () => startMic('pitch'); $('btnKb').onclick = () => { sfxInit(); S.mode = 'kb'; showMenu(); };
-if (IS_TOUCH) { $('btnKb').textContent = 'Play with touch controls'; }
+$('btnVowel').onclick = () => startMic('vowel'); $('btnPitch').onclick = () => startMic('pitch'); $('btnKb').onclick = () => { sfxInit(); store.set('hand', true); S.mode = 'kb'; showMenu(); };
+if (IS_TOUCH) { $('btnKb').textContent = 'Play with touch controls'; $('keyM').hidden = true; }
 if (IS_MOBILE) $('mobileTip').hidden = false;
 document.querySelectorAll('#touch .tb').forEach(b => {
   const k = b.dataset.key, act = b.dataset.act;
@@ -1618,7 +1624,7 @@ document.querySelectorAll('#touch .tb').forEach(b => {
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => { b.classList.remove('down'); if (k) keys[k] = false; }));
   b.addEventListener('contextmenu', e => e.preventDefault());
 });
-if (S.cal.vowel || S.cal.pitch) { const tip = document.createElement('p'); tip.className = 'tip'; tip.textContent = 'Your voice profile is saved on this device, so you’ll skip straight to a 2-second noise check.'; $('micErr').before(tip); }
+if (S.cal.vowel || S.cal.pitch) { const tip = document.createElement('p'); tip.className = 'tip'; tip.textContent = 'Your voice profile is saved on this device, so you’ll skip straight to a 2-second noise check.'; $('micErr').before(tip); $('firstTip').hidden = true; }
 const bind = (id, out, key) => { const el = $(id); el.value = S[key]; $(out).textContent = el.value; el.oninput = () => { S[key] = +el.value; $(out).textContent = el.value; layoutStrip(); }; el.addEventListener('change', saveProfile); };
 [['setRange', 'oRange', 'turnRange'], ['setTrim', 'oTrim', 'trim'], ['setDead', 'oDead', 'dead'], ['setClimb', 'oClimb', 'volSens'], ['setVDead', 'oVDead', 'vDead'], ['setHelp', 'oHelp', 'help']].forEach(a => bind(...a));
 $('setAutoC').onchange = e => { S.autoC = e.target.checked; S.bias = 0; syncPause(); saveProfile(); };
@@ -1733,12 +1739,13 @@ if (NET.pending) { const p = document.createElement('p'); p.className = 'tip war
 SAFE.graphics($('gl'));
 SAFE.init({
   hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, byHand, sound: () => SFX.ctx, halt: () => { if (phase === 'race' && !run.net) togglePause(); },
-  home: () => $('room').hidden && (!$('intro').hidden || !$('menu').hidden),
+  home: () => $('room').hidden && $('pause').hidden && (!$('intro').hidden || !$('menu').hidden),
   back() {
     if (PLAYER.back() || NET.back()) return;
-    if (phase === 'race') togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
+    if (phase === 'race' || (phase === 'menu' && !$('pause').hidden)) togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
   }
 });
+if (store.get('hand', false)) { S.mode = 'kb'; showMenu(); } // someone who plays by hand goes straight to the menu
 requestAnimationFrame(frame);
 if (document.fonts) document.fonts.load('italic 700 60px "Chakra Petch"').then(() => refreshSigns()).catch(() => {});
 })();

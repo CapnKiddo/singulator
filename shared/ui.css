@@ -280,3 +280,8 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border:0;border-radiu
 @media (max-width:760px),(max-height:520px){#crewHud{top:calc(var(--st) + 50px);font-size:13px;left:calc(var(--sl) + 30px)}}
 .run.daily{order:-2}#mFriends{order:-1}
 @media (max-height:520px){#resBoard{display:grid;grid-template-columns:1fr 1fr}#resBoard div{padding:7px 12px;font-size:16px}#resBoard:not([hidden])~.btns{position:sticky;bottom:0}}
+/* ---- small phones: nothing important below the edge ---- */
+#check .card>.btns:last-child{position:sticky;bottom:-4px;z-index:1;padding:10px 0 6px;background:linear-gradient(0deg,rgb(var(--deep)) 60%,rgba(var(--deep),0))}
+@media (max-height:520px){#results .btns{position:sticky;bottom:0;z-index:1}#results .resGrid{grid-template-columns:repeat(7,auto);gap:6px 18px}#results .res b{font-size:20px}#results .res span{font-size:13px}#results .bigStars{font-size:44px}#results .tip{max-width:520px}}
+@media (max-width:480px){.tabs{gap:0;margin:0 10px}.tab{padding:0 min(2.6vw,11px);font-size:min(4.2vw,17px)}.tab #badgeCount{display:none}}
+.run.first{order:-3}

@@ -16,8 +16,8 @@
 <meta property="og:description" content="Fly a plane with your voice.">
 <meta property="og:image" content="https://singulator.co/icons/og-image.png">
 <meta property="og:url" content="https://singulator.co/flight/">
-<link rel="stylesheet" href="/shared/fonts.css?v=22">
-<link rel="stylesheet" href="/shared/ui.css?v=22">
+<link rel="stylesheet" href="/shared/fonts.css?v=23">
+<link rel="stylesheet" href="/shared/ui.css?v=23">
 <style>
 #sing{left:50%;bottom:calc(74px + var(--sb));translate:-50% 0;display:flex;gap:10px;font-weight:700;font-size:22px;white-space:nowrap}
 #sing .lbl{color:var(--gold)}#singYou.ok{color:var(--good)}
@@ -91,7 +91,7 @@
     </div>
     <div class="btns"><button class="go big" id="btnVowel">Start flying</button><button class="go alt" id="btnKb" style="min-height:66px;border-radius:18px">Play with keyboard</button></div>
     <p id="micErr" class="tip warn" hidden></p>
-    <p class="tip">The game learns your voice in about a minute. Find a quiet room first.</p>
+    <p class="tip" id="firstTip">The game learns your voice in about a minute. Find a quiet room first.</p>
     <p class="tip" id="mobileTip" hidden>Hold your phone a forearm’s length away and keep it there. Turn it sideways for the widest view.</p>
     <details class="more">
       <summary>More ways to play</summary>
@@ -166,7 +166,7 @@
     <section class="pane" id="pane-songs" hidden><p class="tip">Each ring is a note. Hum it as you fly through for a bonus, in any octave. Beat your best and its ghost flies with you.</p><div class="rail" id="songList"></div></section>
     <section class="pane" id="pane-paint" hidden><p class="tip">Earn stars in any flight to unlock new paint.</p><div class="paints" id="paintList"></div></section>
     <section class="pane" id="pane-badges" hidden><div class="rail" id="badgeList"></div></section>
-    <section class="pane" id="pane-voice" hidden><h2 id="menuSteer" style="margin-left:var(--sl)"></h2><p class="tip" id="voiceTip"></p><div class="btns"><button class="go small" id="mVoice" hidden>Fly with your voice</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button><button class="go alt small" id="mSwitch"></button></div></section>
+    <section class="pane" id="pane-voice" hidden><h2 id="menuSteer" style="margin-left:var(--sl)"></h2><p class="tip" id="voiceTip"></p><div class="btns"><button class="go small" id="mVoice" hidden>Fly with your voice</button><button class="go alt small" id="mCheck">Check calibration</button><button class="go alt small" id="mRecal">Recalibrate</button><button class="go alt small" id="mSwitch"></button><button class="go alt small" id="mSet">Settings</button></div></section>
   </div>
 </div>
 
@@ -201,7 +201,7 @@
       <div class="set"><label for="setClimb">Volume sensitivity</label><input id="setClimb" type="range" min="0.5" max="3" step="0.05" value="1"><output id="oClimb">1</output></div>
       <div class="set"><label for="setAutoLv">Auto-level</label><input id="setAutoLv" type="checkbox" checked><output id="oLv"></output></div>
       <div class="set"><label for="setInv">Swap left and right</label><input id="setInv" type="checkbox"><output></output></div>
-      <div class="set"><label for="setSound">Sound (M)</label><input id="setSound" type="checkbox" checked><output></output></div>
+      <div class="set"><label for="setSound">Sound<span id="keyM"> (M)</span></label><input id="setSound" type="checkbox" checked><output></output></div>
       <div class="set"><label for="setClips">Replay clips (your voice + game, kept on this device)</label><input id="setClips" type="checkbox"><output></output></div>
       <div class="set"><label for="setGuide">Guide tones (courses)</label><input id="setGuide" type="checkbox"><output></output></div>
       <div class="set"><label for="setLearn">Keep learning my voice</label><input id="setLearn" type="checkbox" checked><output></output></div>
@@ -222,12 +222,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=22"></script>
-<script src="/vendor/three.min.js?v=22"></script>
-<script src="/shared/gfx.js?v=22"></script>
-<script src="/shared/ui.js?v=22"></script>
-<script src="/shared/player.js?v=22"></script>
-<script src="/shared/net.js?v=22"></script>
+<script src="/shared/safe.js?v=23"></script>
+<script src="/vendor/three.min.js?v=23"></script>
+<script src="/shared/gfx.js?v=23"></script>
+<script src="/shared/ui.js?v=23"></script>
+<script src="/shared/player.js?v=23"></script>
+<script src="/shared/net.js?v=23"></script>
 <script>
 (() => {
 'use strict';
@@ -1345,7 +1345,7 @@ function paintMenu() {
 let toastTimer, toast2Timer;
 function toast(msg, color) { const t = $('toast'); t.textContent = msg; t.style.color = color; t.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.style.opacity = 0, 1100); }
 function clearToasts() { ['toast', 'toast2'].forEach(id => { $(id).style.opacity = 0; }); }
-function toast2(msg, color) { const t = $('toast2'); t.textContent = msg; t.style.color = color; t.style.opacity = 1; clearTimeout(toast2Timer); toast2Timer = setTimeout(() => t.style.opacity = 0, 1100); }
+function toast2(msg, color) { const t = $('toast2'); t.textContent = msg; t.style.color = color; t.style.opacity = 1; clearTimeout(toast2Timer); toast2Timer = setTimeout(() => t.style.opacity = 0, msg.length > 40 ? 5000 : 1100); }
 const SPAN = 8;
 const pct = s => 50 + clamp(s, -SPAN, SPAN) / SPAN * 50;
 function layoutStrip() {
@@ -1521,7 +1521,7 @@ function finishStep(now) {
       S.pewJump = clamp(0.6 * median(fr.map(b => b.jump)), 6, 9); // capped so a pew on top of a hum still fires
       S.pewMin = clamp(0.6 * median(fr.map(b => b.height)), 8, 15);
       S.pewDur = clamp(1.8 * median(fr.map(b => b.dur)), 300, 700);
-    } else { S.pewJump = 10; S.pewMin = 14; S.pewDur = 450; CAL.warn = 'Didn’t catch your pews. Re-record “Pew” on the check screen.'; }
+    } else { S.pewJump = 10; S.pewMin = 14; S.pewDur = 450; CAL.warn = 'Didn’t catch your pews. Re-record “Pew” below.'; }
   } else {
     const mdb = fr.length ? median(fr.map(f => f.db)) : null, take = takeOf(fr), alike = take && soundsLike(key, take);
     if (alike && (CAL.tries[key] = (CAL.tries[key] || 0) + 1) <= 2) {
@@ -1564,7 +1564,7 @@ function finishStep(now) {
   A.w = { ooo: 0, aah: 1, eee: 0 }; A.vturnS = 0; S.lvAdj = 0;
   CAL.saved = null; saveProfile(); SAFE.keep();
   if (CAL.full || CAL.single) showCheck(); else showMenu();
-  if (warn) toast2(warn, 'var(--bad)');
+  if (warn && phase === 'check') { $('ckMic').hidden = false; $('ckMic').textContent = warn; } else if (warn) toast2(warn, 'var(--bad)');
   if (alikeMsg) $('ckTestTxt').textContent = alikeMsg;
 }
 const VOWEL_OF = { aah: 'aah', soft: 'aah', vloud: 'aah', ooo: 'ooo', oooL: 'ooo', eee: 'eee', eeeL: 'eee' };
@@ -1763,7 +1763,7 @@ function showMenu() {
   const ds = dailySong(), db = bests['daily:' + ds.day];
   $('dailyList').innerHTML = `<button class="run daily" data-run="daily">${songPic({ ...ds, sky: ds.sky || 'sunset' })}<b>${ds.name}</b><span class="diff">${dailyStreakNow() > 1 ? `🔥 ${dailyStreakNow()}-day streak` : 'A new course every day'}</span><div class="meta"><span class="stars">${starStr(db ? db.stars : 0)}</span><span>${db ? `Today ${db.score}` : 'not flown today'}</span></div></button>`;
   const fb = bests.free;
-  $('freeList').innerHTML = `<button class="run tut" data-run="tut">${TUT_PIC}<b>First Flight</b><span class="diff">Six quick lessons</span><div class="meta"><span>${store.get(tutKey(), false) ? 'Done ✓' : 'Start here'}</span></div></button>` + `<button class="run free" data-run="free">${FREE_PIC}<b>Free Flight</b><span class="diff">${FREE_SECONDS} seconds, endless rings</span><div class="meta"><span class="stars">${starStr(fb ? fb.stars || freeStars(fb.score) : 0)}</span><span>${fb ? fb.score : 'not flown yet'}</span></div></button>`;
+  $('freeList').innerHTML = `<button class="run tut${store.get(tutKey(), false) ? '' : ' first'}" data-run="tut">${TUT_PIC}<b>First Flight</b><span class="diff">Six quick lessons</span><div class="meta"><span>${store.get(tutKey(), false) ? 'Done ✓' : 'Start here'}</span></div></button>` + `<button class="run free" data-run="free">${FREE_PIC}<b>Free Flight</b><span class="diff">${FREE_SECONDS} seconds, endless rings</span><div class="meta"><span class="stars">${starStr(fb ? fb.stars || freeStars(fb.score) : 0)}</span><span>${fb ? fb.score : 'not flown yet'}</span></div></button>`;
   $('songList').innerHTML = SONGS.map(s => {
     const b = bests[s.id];
     return `<button class="run" data-run="${s.id}">${songPic(s)}<b>${s.name}</b><span class="diff">${['', 'Easy', 'Medium', 'Hard'][s.diff]}, ${s.notes.length} notes${s.tag ? ` <span style="color:var(--gold)">${s.tag}</span>` : ''}</span><div class="meta"><span class="stars">${starStr(b ? b.stars : 0)}</span><span>${b ? `${b.score} · ♪${b.tune}/${s.notes.length}` : 'not flown'}</span></div></button>`;
@@ -1882,7 +1882,13 @@ function syncPause() {
   else info = `Pitch steering. Your range is ${noteName(S.low)}–${noteName(S.high)}, so straight ahead is ${noteName(S.center)}. Your pitch creeps up ${S.slope.toFixed(2)} semitones per dB louder, and loudness correction ${S.comp ? 'cancels it' : 'is off'}. Auto-center has shifted straight ahead by ${S.bias >= 0 ? '+' : ''}${S.bias.toFixed(1)} semitones.`;
   $('calInfo').textContent = info;
 }
+function openSettings() { // the pause sheet, from the menu
+  syncPause(); $('pauseTitle').textContent = 'Settings'; $('btnResume').textContent = 'Done'; $('btnRestart').hidden = $('btnQuit').hidden = true; $('pause').hidden = false;
+}
+$('mSet').onclick = openSettings;
 function togglePause() {
+  if (phase === 'menu') { $('pause').hidden = true; return; } // closing the settings
+  $('btnResume').textContent = 'Resume'; $('btnQuit').hidden = false;
   const net = !!(run && run.net); $('pauseTitle').textContent = net ? 'Your friends are still flying' : 'Paused'; $('btnRestart').hidden = net; $('btnQuit').textContent = net ? 'Leave flight' : 'Hangar';
   if (net) { if (phase === 'fly') { const p = $('pause'); p.hidden = !p.hidden; if (!p.hidden) syncPause(); else { layoutStrip(); showHud(true); } } return; } // nothing stops while friends are flying
   if (phase === 'fly') { phase = 'pause'; clearToasts(); syncPause(); $('pause').hidden = false; clipPause(true); }
@@ -1901,7 +1907,7 @@ $('mSwitch').onclick = () => {
 let micBusy = false;
 async function startMic(steer) {
   if (micBusy) return; micBusy = true; sfxInit(); const m = $('micErr'), slow = setTimeout(() => { m.hidden = false; m.textContent = 'Tap “Allow” so the game can hear you.'; }, 700);
-  try { await initMic(); m.hidden = true; S.mode = 'mic'; hideOverlays(); startCalib(steer, !!S.cal[steer]); }
+  try { await initMic(); m.hidden = true; S.mode = 'mic'; store.set('hand', false); hideOverlays(); startCalib(steer, !!S.cal[steer]); }
   catch (e) { hideOverlays(); $('intro').hidden = false; phase = 'intro'; m.hidden = false; m.textContent = SAFE.micError(e); m.scrollIntoView({ block: 'nearest' }); }
   finally { clearTimeout(slow); micBusy = false; }
 }
@@ -1916,8 +1922,8 @@ async function micLost() { // it stopped in the middle of things: get it back qu
 }
 $('btnVowel').onclick = () => startMic('vowel');
 $('btnPitch').onclick = () => startMic('pitch');
-$('btnKb').onclick = () => { sfxInit(); S.mode = 'kb'; showMenu(); };
-if (IS_TOUCH) { $('btnKb').textContent = 'Play with touch controls'; }
+$('btnKb').onclick = () => { sfxInit(); store.set('hand', true); S.mode = 'kb'; showMenu(); };
+if (IS_TOUCH) { $('btnKb').textContent = 'Play with touch controls'; $('keyM').hidden = true; }
 if (IS_MOBILE) $('mobileTip').hidden = false;
 document.querySelectorAll('#touch .tb').forEach(b => {
   const k = b.dataset.key, act = b.dataset.act;
@@ -1933,7 +1939,7 @@ document.querySelectorAll('#touch .tb').forEach(b => {
 if (S.cal.vowel || S.cal.pitch) {
   const tip = document.createElement('p'); tip.className = 'tip';
   tip.textContent = 'Your voice profile is saved. You’ll skip straight to a 2-second noise check. Recalibrate from the hangar if steering feels off.';
-  $('micErr').before(tip);
+  $('micErr').before(tip); $('firstTip').hidden = true;
 }
 const bind = (id, out, key) => { const el = $(id); el.oninput = () => { S[key] = +el.value; $(out).textContent = el.value; layoutStrip(); }; };
 bind('setRange', 'oRange', 'turnRange'); bind('setTrim', 'oTrim', 'trim');
@@ -2162,12 +2168,13 @@ if (NET.pending) { const p = document.createElement('p'); p.className = 'tip war
 SAFE.graphics($('gl'));
 SAFE.init({
   hand: IS_TOUCH ? 'touch controls' : 'the keyboard', micLost, byHand, sound: () => SFX.ctx, halt: () => { if (phase === 'fly' && !run.net) togglePause(); },
-  home: () => $('room').hidden && (!$('intro').hidden || !$('menu').hidden),
+  home: () => $('room').hidden && $('pause').hidden && (!$('intro').hidden || !$('menu').hidden),
   back() {
     if (PLAYER.back() || NET.back()) return;
-    if (phase === 'fly') togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
+    if (phase === 'fly' || (phase === 'menu' && !$('pause').hidden)) togglePause(); else if (UI.busy) return; else if (phase === 'calib') $('calSkip').click(); else if (phase === 'results') $(run.net && !$('rRetry').hidden ? 'rRetry' : 'rMenu').click(); else showMenu();
   }
 });
+if (store.get('hand', false)) { S.mode = 'kb'; showMenu(); } // someone who plays by hand goes straight to the menu
 requestAnimationFrame(frame);
 
 window.__vw = { S, A, C, P, G, EV, TEST, volToVy, holdBand, IS_TOUCH, IS_MOBILE, X, camera, startRun, get pr() { return pixelRatio; }, keys, get run() { return run; }, get rings() { return rings; }, get balloons() { return balloons; }, get clip() { return CLIP; }, CAL, friends, get phase() { return phase; }, get ghostVis() { return ghost.visible; }, ghost, ghostTag };
