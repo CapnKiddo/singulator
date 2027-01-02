@@ -123,7 +123,8 @@ function hear(m) { // guest: a message from the host
   } else if (m.t === 'e' && R.inGame && int(m.from, 0, 1e6)) { const e = okEvent(m.e); if (e) H.event(m.from, e); }
   else if (m.t === 'bye') lost(true);
 }
-const okEvent = e => e && ['hit', 'spun', 'pew'].includes(e.k) && int(e.to, 0, 1e6) ? { k: e.k, to: e.to, ...(int(e.id, 0, 1e6) ? { id: e.id } : {}) } : null;
+const TOP = 1e6 + 99; // players are numbered up to 1e6, Racing's computer cars just above that
+const okEvent = e => e && ['hit', 'spun', 'pew'].includes(e.k) && int(e.to, 0, TOP) ? { k: e.k, to: e.to, ...(int(e.id, 0, TOP) ? { id: e.id } : {}) } : null;
 function remove(id) { const p = R.players.get(id); if (!p) return; R.players.delete(id); try { p.conn.close(); } catch (e) {} H.left(id); toAll(roomMsg()); checkReady(); checkDone(); render(); }
 function setSt(id, s) { const p = R.players.get(id); if (!p || (s === 'ready' && p.st !== 'play')) return; p.st = s; if (s === 'ready') checkReady(); checkDone(); toAll(roomMsg()); render(); }
 function goNow() { if (!R.inGame) return; R.went = true; if (R.built) H.go(); } // a slow phone, or one that was in another app, may still be building the course

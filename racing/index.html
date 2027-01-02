@@ -11,8 +11,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<link rel="stylesheet" href="/shared/fonts.css?v=33">
-<link rel="stylesheet" href="/shared/ui.css?v=33">
+<link rel="stylesheet" href="/shared/fonts.css?v=34">
+<link rel="stylesheet" href="/shared/ui.css?v=34">
 <style>
 :root{--deep:20,12,30;--accent:#ff6a3d;--on:#1e0904}
 .run,.badge{background:rgba(62,40,78,.9)}.run.daily{background:#8a3a14}
@@ -227,12 +227,12 @@
   </div>
 </div>
 
-<script src="/shared/safe.js?v=33"></script>
-<script src="/vendor/three.min.js?v=33"></script>
-<script src="/shared/gfx.js?v=33"></script>
-<script src="/shared/ui.js?v=33"></script>
-<script src="/shared/player.js?v=33"></script>
-<script src="/shared/net.js?v=33"></script>
+<script src="/shared/safe.js?v=34"></script>
+<script src="/vendor/three.min.js?v=34"></script>
+<script src="/shared/gfx.js?v=34"></script>
+<script src="/shared/ui.js?v=34"></script>
+<script src="/shared/player.js?v=34"></script>
+<script src="/shared/net.js?v=34"></script>
 <script>
 (() => {
 'use strict';
@@ -960,7 +960,9 @@ function useNitro() {
 }
 let shots = [];
 const shotGeo = new THREE.TorusGeometry(0.9, 0.16, 8, 20), SHOT_W = 1.9; // how far off centre a shot still hits: about a car's width
-function addShot(c, tgt, show) { const m = new THREE.Mesh(shotGeo, new THREE.MeshBasicMaterial({ color: X.hdr(tgt ? 0xff3030 : 0xff6bd6, 4), fog: false })); scene.add(m); shots.push({ m, prog: c.prog + 3, d: c.d, v: c.v + 75, t: 0, tgt, show }); }
+function addShot(c, tgt, show) { // pink: a plain pew, red: a heat seeker
+  const m = new THREE.Mesh(shotGeo, new THREE.MeshBasicMaterial({ color: X.hdr(tgt ? 0xff3030 : 0xff6bd6, 4), fog: false })); scene.add(m); shots.push({ m, prog: c.prog + 3, d: c.d, v: c.v + 75, t: 0, tgt, show, by: c.id }); }
+function stopShot(by, c) { const s = shots.filter(q => q.show && q.by === by).sort((a, b) => Math.abs(a.prog - c.prog) - Math.abs(b.prog - c.prog))[0]; if (s) s.t = 9; } // a friend's pew that hit must not fly on through the car
 // A plain pew flies straight up the road. Only a heat seeker locks on, to the next rival ahead
 function seekTarget() { let t = null; for (const r of others()) { const g = r.prog - player.prog; if (g > 0 && g < 110 && !r.fin && r.mesh.visible && (!t || r.prog < t.prog)) t = r; } return t; }
 function fire(now) {
@@ -968,7 +970,7 @@ function fire(now) {
   G.lastFire = now; G.shots++; sfx.pew();
   const tgt = G.seek ? seekTarget() : null; if (tgt) G.seek = false; // with nobody in range it stays loaded
   addShot(player, tgt, false);
-  if (run.net) NET.event({ k: 'pew', to: tgt ? tgt.id : 0 });
+  if (run.net) NET.event({ k: 'pew', to: tgt ? tgt.id : NET.id }); // your own number means nobody: 0 is the player who made the room
 }
 const seekMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: seekTex(), fog: false, depthTest: false, transparent: true, opacity: 0.6, color: new THREE.Color(1.9, 1.9, 1.9) })); seekMark.visible = false; seekMark.renderOrder = 9; scene.add(seekMark);
 function showLock() { // the sight sits on the car your heat seeker would go for
@@ -1667,7 +1669,7 @@ function netAfter(dt, now) { // your race is over but the others may still be dr
   raceClock(dt, now); C.brake = false; drivePlayer(dt, now); driveRivals(dt); crossLine(); updateShots(dt); if (now - run.orderAt > 400) { run.orderAt = now; netOrder(); }
 }
 function spunBy(c, by) { // host: a computer car, everyone: your own car
-  const now = performance.now(); if (c.spin > 0 || c.fin || now < (c.safe || 0) || G.hold || G.count > 0) return; c.spin = 1.3; c.v *= 0.45; c.safe = now + 5000; NET.event({ k: 'spun', to: by, id: c.id });
+  const now = performance.now(); if (c.spin > 0 || c.fin || now < (c.safe || 0) || G.hold || G.count > 0) return; c.spin = 1.3; c.v *= 0.45; c.safe = now + 5000; stopShot(by, c); NET.event({ k: 'spun', to: by, id: c.id });
   if (c.me) { toast2(`${NET.name(by)} got you!`, 'var(--bad)'); at(c.prog, c.d, sp2); burst(sp2.pos, 0xff6bd6, 40, 16); if (!CALM) shakeAmt = 0.8; }
 }
 $('mFriends').onclick = () => { sfxInit(); NET.open(); };
@@ -1689,7 +1691,7 @@ NET.init({
   event(from, e) {
     if (!run || !run.net || (phase !== 'race' && phase !== 'results')) return;
     if (e.k === 'hit') { const c = carOf(e.to); if (c && !c.remote) spunBy(c, from); }
-    else if (e.k === 'spun') { const c = carOf(e.id); if (e.to === NET.id && c) { G.hits++; toast2(`Pew! ${c.name} spins out`, 'var(--accent)'); } }
+    else if (e.k === 'spun') { const c = carOf(e.id); if (c && e.to !== NET.id) stopShot(e.to, c); if (e.to === NET.id && c) { G.hits++; toast2(`Pew! ${c.name} spins out`, 'var(--accent)'); } }
     else if (e.k === 'pew') { const c = carOf(from), g = carOf(e.to); if (!c || shots.length > 20) return; addShot(c, g && g !== c ? g : null, true); }
   },
   left(id) { if (!run || !run.net) return; const c = carOf(id); if (!c || c.me) return; cars = cars.filter(q => q !== c); c.mesh.visible = false; if (phase === 'race') toast2(`${c.name} left the race`, 'var(--cool)'); },

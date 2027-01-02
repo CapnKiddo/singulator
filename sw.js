@@ -2,7 +2,7 @@
  * Each version keeps one complete, matching set of files, so an update can never leave a mix of old and new.
  * Online: pages come from the network, with the saved copy if it's slow or down. Offline: everything runs from the saved copy.
  * To release: change V here and every ?v= in the pages (node tools/check.mjs checks this). */
-const V = '33', CACHE = 'singulator-v' + V, SLOW_MS = 4000;
+const V = '34', CACHE = 'singulator-v' + V, SLOW_MS = 4000;
 const MUST = ['/', '/flight/', '/racing/', ...['shared/fonts.css', 'shared/safe.js', 'shared/gfx.js', 'shared/ui.js', 'shared/player.js', 'shared/net.js', 'shared/ui.css', 'vendor/three.min.js'].map(f => `/${f}?v=${V}`), '/vendor/peerjs.min.js'];
 const NICE = ['/img/flight.jpg', '/img/racing.jpg', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/favicon-64.png', '/privacy.html', ...['500', '600', '700', '700-i'].map(w => `/fonts/chakra-petch-${w}.woff2`)];
 const fresh = u => new Request(u, { cache: 'reload' }), wait = ms => new Promise(r => setTimeout(r, ms));
